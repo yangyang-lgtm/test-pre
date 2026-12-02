@@ -14,16 +14,13 @@ def PidLoop : Pass<"privateuse-pid-loop", "mlir::ModuleOp"> {
             decomposition of %l into the x, y and z program ids ...
       }
 
-    The grid is read from the module attribute privateuse.grid, so the loop
-    bound is a compile-time constant and the decomposition folds the axes the
-    program id never leaves: a one-dimensional grid keeps x = %l, a grid
-    without a z axis has y = %l / nx, and z is zero. num_pids is the number
-    of physical threads and becomes the loop step.
+    The grid is a launch-time value: ArithToLinalg appends three i32 arguments
+    tagged pumem.num_grid = x / y / z to every kernel, and this pass reads them
+    to bound the loop (total = nx * ny * nz) and to decompose the linear
+    program id at run time (x = %l % nx, y = (%l / nx) % ny, z = %l / nx / ny).
+    num_pids is the number of physical threads and becomes the loop step.
 
-    When the grid has exactly num_pids blocks every thread runs the body
-    once, so the loop is elided and the body is inlined with %tid as the
-    linear program id. When the grid has fewer blocks, the loop is replaced
-    by scf.if %tid < total so threads without a block skip the body.
+    A kernel without tagged grid arguments is left untouched.
 
     Kernels are the public, non-external functions with a single block and no
     results; private helpers are left untouched.

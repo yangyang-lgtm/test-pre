@@ -45,6 +45,7 @@ lookupSymbol(const std::array<std::optional<T>, kNumAxes>& pids, const MapT& loo
     if (it == loopIvs.end()) return std::nullopt;
     return it->second;
   }
+  if (kind == SymKind::Arg) return std::nullopt;
   return pids[static_cast<unsigned>(kind)];
 }
 
@@ -124,6 +125,7 @@ const char* symName(SymKind kind)
   if (kind == SymKind::PidY) return "pid.y";
   if (kind == SymKind::PidZ) return "pid.z";
   if (kind == SymKind::LoopIv) return "iv";
+  if (kind == SymKind::Arg) return "arg";
   return "sym";
 }
 
@@ -134,7 +136,7 @@ void printLeaf(llvm::raw_ostream& os, const ScalarExpr& expr)
     return;
   }
   os << symName(expr.symKind);
-  if (expr.symKind == SymKind::LoopIv) os << expr.symId;
+  if (expr.symKind == SymKind::LoopIv || expr.symKind == SymKind::Arg) os << expr.symId;
 }
 
 bool fullyKnown(const Interval& interval)

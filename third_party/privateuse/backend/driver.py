@@ -2,7 +2,6 @@ import hashlib
 import tempfile
 import os
 import subprocess
-import platform
 import importlib.util
 import sys
 
@@ -11,17 +10,6 @@ from pathlib import Path
 from triton.runtime.cache import get_cache_manager
 from triton.backends.driver import DriverBase
 from triton.backends.compiler import GPUTarget
-
-
-def _scalar_args(args):
-    return tuple(arg for arg in args if not hasattr(arg, "data_ptr"))
-
-
-def _cache_key(kernel_ir, launcher_src, grid, scalars, device_digest):
-    digest = hashlib.sha256()
-    for part in (device_digest, kernel_ir, launcher_src, repr((grid, scalars))):
-        digest.update(part.encode("utf-8"))
-    return digest.hexdigest()
 
 
 def _ty_to_cpp(ty):
@@ -94,11 +82,14 @@ def _generate_launcher(constants, signature, kernel_name):
         if ty != "constexpr"
     )
 
-    kernel_arg_decls = ', '.join(f"void* arg{i}" for i, ty in signature.items() if ty[0] == "*")
+    kernel_args = [(i, ty) for i, ty in signature.items() if ty != "constexpr"]
+    kernel_arg_decls = ', '.join(
+        f"void* arg{i}" if ty[0] == "*" else f"{_ty_to_cpp(ty)} arg{i}" for i, ty in kernel_args
+    )
     kernel_arg_decls = kernel_arg_decls + ', ' if kernel_arg_decls else ''
     args_list = ', ' + ', '.join(f"&_arg{i}" for i, ty in signature.items()) if len(signature) > 0 else ''
 
-    kernel_parameters = ', '.join(f"arg{i}" for i, ty in signature.items() if ty[0] == "*")
+    kernel_parameters = ', '.join(f"arg{i}" for i, ty in kernel_args)
     kernel_parameters += ', ' if kernel_parameters else ''
 
     return f"""
@@ -107,12 +98,12 @@ def _generate_launcher(constants, signature, kernel_name):
 #include <Python.h>
 
 extern "C" {{
-  void {kernel_name}({kernel_arg_decls.rstrip(', ')});
+  void {kernel_name}({kernel_arg_decls}int, int, int);
 }}
 
 static void _launch(int gridX, int gridY, int gridZ, {arg_decls}) {{
   if (gridX*gridY*gridZ > 0) {{
-    {kernel_name}({kernel_parameters.rstrip(', ')});
+    {kernel_name}({kernel_parameters}gridX, gridY, gridZ);
   }}
 }}
 
@@ -216,7 +207,7 @@ PyMODINIT_FUNC PyInit___privateuse_kernel_launcher(void) {{
 """
 
 
-def compile_module(launcher_src, kernel_placeholder_name, metadata, kernel_arg_index):
+def compile_module(launcher_src, kernel_placeholder_name, backend):
     py_version = sys.version_info
     py_include_dir = os.path.join(sys.base_prefix, 'include',
                                   f'python{sys.version_info.major}.{sys.version_info.minor}')
@@ -226,10 +217,10 @@ def compile_module(launcher_src, kernel_placeholder_name, metadata, kernel_arg_i
     def launch(gridX, gridY, gridZ, stream, cu_function, kernel_metadata, launch_metadata,
                launch_enter_hook, launch_exit_hook, *args):
         kernel_name = kernel_metadata[6]
-        kernel_args = [args[index] for index in kernel_arg_index]
-        src = launcher_src.replace(kernel_placeholder_name, kernel_name + "_launcher")
+        kernel_obj = cu_function
+        src = launcher_src.replace(kernel_placeholder_name, kernel_name)
 
-        key = _cache_key(cu_function, src, (gridX, gridY, gridZ), _scalar_args(args), metadata.device_digest)
+        key = hashlib.sha256(backend.encode("utf-8") + src.encode("utf-8") + kernel_obj).hexdigest()
         cache = get_cache_manager(key)
         name = "__privateuse_kernel_launcher"
 
@@ -237,10 +228,6 @@ def compile_module(launcher_src, kernel_placeholder_name, metadata, kernel_arg_i
         cache_path = cache.get_file(filename)
 
         if cache_path is None:
-            from triton.backends.privateuse.compiler import DeviceInfo
-            device_info = DeviceInfo.from_dict(metadata.device_info)
-            kernel_obj = device_info.pipeline(cu_function, (gridX, gridY, gridZ), kernel_name, kernel_args)
-
             with tempfile.TemporaryDirectory() as tmpdir:
                 kernel_so_path = cache.put(kernel_obj, f"{kernel_name}.so", binary=True)
                 launcher_src_path = os.path.join(tmpdir, "main.cpp")
@@ -328,10 +315,8 @@ class PrivateUseLauncher(object):
         signature = {cst_key(key): value for key, value in src.signature.items()}
         launcher_src = _generate_launcher(constants, signature, kernel_placeholder_name)
 
-        kernel_arg_index = [index for index, ty in sorted(signature.items()) if ty != "constexpr"]
-        launcher = compile_module(launcher_src, kernel_placeholder_name, metadata, kernel_arg_index)
-        from triton.backends.privateuse.compiler import LoweringPipeline
-        runtime_backend = LoweringPipeline.runtime_backend
+        runtime_backend = metadata.runtime_backend
+        launcher = compile_module(launcher_src, kernel_placeholder_name, runtime_backend)
         self.launch = PrivateUseLauncher.launcher_wrapper(launcher, runtime_backend == "cpu")
 
     def __call__(self, *args, **kwargs):
@@ -357,7 +342,7 @@ class PrivateUseUtils(object):
 
     @staticmethod
     def load_binary(name, kernel_obj, shared, device):
-        return (None, kernel_obj.decode("utf-8"), None, None, sys.maxsize)
+        return (None, kernel_obj, None, None, sys.maxsize)
 
 
 class PrivateUseDriver(DriverBase):
@@ -366,7 +351,7 @@ class PrivateUseDriver(DriverBase):
         super().__init__()
         self.utils = PrivateUseUtils()
         self.launcher_cls = PrivateUseLauncher
-        self.binary_ext = "ttir"
+        self.binary_ext = "obj"
 
     @staticmethod
     def is_active():

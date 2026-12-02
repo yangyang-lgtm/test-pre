@@ -4,14 +4,12 @@
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/Builders.h"
 #include "mlir/IR/BuiltinAttributes.h"
+#include "mlir/IR/BuiltinOps.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/FunctionInterfaces.h"
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
 #include "privateuse/Utils/Constants.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
-
-#include "llvm/ADT/STLExtras.h"
-#include "llvm/ADT/SmallVector.h"
 
 #include <array>
 
@@ -25,43 +23,6 @@ using namespace mlir;
 using namespace mlir::triton;
 
 namespace {
-
-static void moveBeforeTerminator(Block* block, ArrayRef<Operation*> ops)
-{
-  Operation* terminator = block->getTerminator();
-  for (Operation* op : ops) op->moveBefore(terminator);
-}
-
-static LogicalResult replaceProgramIds(
-  OpBuilder& builder, Location loc, Value linear, ArrayRef<int64_t> grid, ArrayRef<SmallVector<GetProgramIdOp>> pidOps
-)
-{
-  auto cst   = [&](int64_t value) -> Value { return arith::ConstantIndexOp::create(builder, loc, value); };
-  auto divBy = [&](Value value, int64_t divisor) -> Value {
-    return divisor == 1 ? value : arith::DivSIOp::create(builder, loc, value, cst(divisor));
-  };
-  auto modBy = [&](Value value, int64_t modulus) -> Value {
-    return modulus == 1 ? cst(0) : arith::RemSIOp::create(builder, loc, value, cst(modulus));
-  };
-
-  std::array<Value, kNumAxes> pidValues;
-  Value quotient = divBy(linear, grid[0]);
-  pidValues[0]   = grid[1] == 1 && grid[2] == 1 ? linear : modBy(linear, grid[0]);
-  pidValues[1]   = grid[2] == 1 ? quotient : modBy(quotient, grid[1]);
-  pidValues[2]   = divBy(quotient, grid[1]);
-  if (grid[1] == 1) pidValues[1] = cst(0);
-  if (grid[2] == 1) pidValues[2] = cst(0);
-
-  for (int axis = 0; axis < kNumAxes; ++axis) {
-    for (GetProgramIdOp op : pidOps[axis]) {
-      Value value = pidValues[axis];
-      if (op.getType() != value.getType()) value = arith::IndexCastOp::create(builder, loc, op.getType(), value);
-      op.replaceAllUsesWith(value);
-      op.erase();
-    }
-  }
-  return success();
-}
 
 struct PidLoopPass : public ::impl::PidLoopBase<PidLoopPass>
 {
@@ -84,81 +45,92 @@ struct PidLoopPass : public ::impl::PidLoopBase<PidLoopPass>
   void runOnOperation() override
   {
     ModuleOp module = getOperation();
-
     int64_t threads = numPids.getValue();
     if (threads <= 0) {
       module.emitError("pid-loop: num-pids must be positive, got ") << threads;
       return signalPassFailure();
     }
 
-    auto gridAttr = module->getAttrOfType<DenseI64ArrayAttr>(kGridAttr);
-    if (!gridAttr) {
-      module.emitError("pid-loop: missing module attribute ") << kGridAttr;
-      return signalPassFailure();
-    }
-
-    ArrayRef<int64_t> dims = gridAttr.asArrayRef();
-    if (dims.size() > kNumAxes) {
-      module.emitError("pid-loop: grid has more than ") << kNumAxes << " dimensions: " << gridAttr;
-      return signalPassFailure();
-    }
-
-    std::array<int64_t, kNumAxes> grid = {1, 1, 1};
-    for (auto [axis, dim] : llvm::enumerate(dims)) {
-      if (dim <= 0) {
-        module.emitError("pid-loop: grid dimensions must be positive, got ") << gridAttr;
-        return signalPassFailure();
-      }
-      grid[axis] = dim;
-    }
-
     for (Operation& op : module.getBody()->getOperations()) {
       auto func = dyn_cast<FunctionOpInterface>(&op);
       if (!func || func.isExternal()) continue;
       if (SymbolTable::getSymbolVisibility(func.getOperation()) != SymbolTable::Visibility::Public) continue;
-      if (failed(rewriteKernel(func, grid, threads))) return signalPassFailure();
+      if (failed(rewriteKernel(func, threads))) return signalPassFailure();
     }
   }
 
 private:
-  LogicalResult rewriteKernel(FunctionOpInterface func, ArrayRef<int64_t> grid, int64_t threads)
+  LogicalResult rewriteKernel(FunctionOpInterface func, int64_t threads)
   {
     if (!func.getFunctionBody().hasOneBlock() || !func.getResultTypes().empty())
       return func.emitError("pid-loop: expected a single-block kernel without results");
 
-    Block& entry = func.getFunctionBody().front();
-    Location loc = func.getLoc();
+    std::array<int64_t, kNumAxes> gridArgs = {-1, -1, -1};
+    for (unsigned i = 0; i < func.getNumArguments(); ++i) {
+      auto attr = func.getArgAttrOfType<StringAttr>(i, kNumGridAttr);
+      if (!attr) continue;
+      if (attr.getValue() == kNumGridX) gridArgs[0] = i;
+      else if (attr.getValue() == kNumGridY) gridArgs[1] = i;
+      else if (attr.getValue() == kNumGridZ) gridArgs[2] = i;
+    }
+    if (gridArgs[0] < 0) return success();
 
     std::array<SmallVector<GetProgramIdOp>, kNumAxes> pidOps;
-    func.walk([&](GetProgramIdOp op) { pidOps[op.getAxisAsInt()].push_back(op); });
+    func.walk([&](GetProgramIdOp op) {
+      int64_t axis = static_cast<int64_t>(op.getAxis());
+      if (axis >= 0 && axis < kNumAxes) pidOps[axis].push_back(op);
+    });
 
+    Block& body = func.getFunctionBody().front();
     SmallVector<Operation*> bodyOps;
-    for (Operation& op : entry.without_terminator()) bodyOps.push_back(&op);
+    for (Operation& op : body.without_terminator()) bodyOps.push_back(&op);
 
-    int64_t totalPids = grid[0] * grid[1] * grid[2];
-
+    Location loc = func.getLoc();
     OpBuilder builder(func.getContext());
-    builder.setInsertionPointToStart(&entry);
+    builder.setInsertionPointToStart(&body);
+
+    auto indexOfArg = [&](int64_t index, Value fallback) -> Value {
+      if (index < 0) return fallback;
+      Value arg = body.getArgument(index);
+      if (isa<IndexType>(arg.getType())) return arg;
+      return arith::IndexCastOp::create(builder, loc, builder.getIndexType(), arg);
+    };
+
+    Value one   = arith::ConstantIndexOp::create(builder, loc, 1);
+    Value nx    = indexOfArg(gridArgs[0], one);
+    Value ny    = indexOfArg(gridArgs[1], one);
+    Value nz    = indexOfArg(gridArgs[2], one);
+    Value plane = arith::MulIOp::create(builder, loc, nx, ny);
+    Value total = arith::MulIOp::create(builder, loc, plane, nz);
+    Value step  = arith::ConstantIndexOp::create(builder, loc, threads);
+
     Value tid = pumem::GetPhysicalIdOp::create(builder, loc, builder.getIndexType());
+    auto loop = scf::ForOp::create(builder, loc, tid, total, step);
+    Block* loopBody = loop.getBody();
+    OpBuilder bodyBuilder(loopBody, loopBody->begin());
+    Value linear = loop.getInductionVar();
 
-    Value linear          = tid;
-    OpBuilder bodyBuilder = builder;
-    if (totalPids > threads) {
-      Value total = arith::ConstantIndexOp::create(builder, loc, totalPids);
-      Value step  = arith::ConstantIndexOp::create(builder, loc, threads);
-      auto loop   = scf::ForOp::create(builder, loc, tid, total, step);
-      linear      = loop.getInductionVar();
-      moveBeforeTerminator(loop.getBody(), bodyOps);
-      bodyBuilder.setInsertionPointToStart(loop.getBody());
-    } else if (totalPids < threads) {
-      Value total = arith::ConstantIndexOp::create(builder, loc, totalPids);
-      Value guard = arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::slt, tid, total);
-      auto ifOp   = scf::IfOp::create(builder, loc, guard, /*withElseRegion=*/false);
-      moveBeforeTerminator(ifOp.thenBlock(), bodyOps);
-      bodyBuilder.setInsertionPointToStart(ifOp.thenBlock());
+    Value x = arith::RemSIOp::create(bodyBuilder, loc, linear, nx);
+    Value q = arith::DivSIOp::create(bodyBuilder, loc, linear, nx);
+    Value y = arith::RemSIOp::create(bodyBuilder, loc, q, ny);
+    Value z = arith::DivSIOp::create(bodyBuilder, loc, q, ny);
+
+    Operation* yield = loopBody->getTerminator();
+    for (Operation* op : bodyOps) op->moveBefore(yield);
+
+    std::array<Value, kNumAxes> pidValues = {x, y, z};
+    for (int axis = 0; axis < kNumAxes; ++axis) {
+      for (GetProgramIdOp op : pidOps[axis]) {
+        Value value = pidValues[axis];
+        if (op.getType() != value.getType()) {
+          OpBuilder castBuilder(op);
+          value = arith::IndexCastOp::create(castBuilder, loc, op.getType(), value);
+        }
+        op.replaceAllUsesWith(value);
+        op.erase();
+      }
     }
-
-    return replaceProgramIds(bodyBuilder, loc, linear, grid, pidOps);
+    return success();
   }
 };
 

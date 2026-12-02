@@ -3,6 +3,7 @@
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
 #include "privateuse/Utils/Constants.h"
 #include "privateuse/Utils/Utils.h"
+#include "privateuse/Utils/Utils.h"
 
 #include "llvm/ADT/SmallVector.h"
 #include "mlir/Dialect/Arith/IR/Arith.h"
@@ -16,6 +17,7 @@
 #include "mlir/IR/Visitors.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 
+#define GEN_PASS_DECL_LOWERUNSTRUCTUREDACCESS
 #define GEN_PASS_DEF_LOWERUNSTRUCTUREDACCESS
 #include "privateuse/Conversion/AccessLowering/Passes.h.inc"
 

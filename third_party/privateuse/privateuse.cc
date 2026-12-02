@@ -18,7 +18,6 @@
 #include "privateuse/Transform/PucSimplifyAssign/PucSimplifyAssign.h"
 #include "privateuse/Transform/PucVoidPtrArgs/PucVoidPtrArgs.h"
 #include "privateuse/Transform/SinkConstantCallArgs/Passes.h"
-#include "privateuse/Transform/SpecializeKernel/SpecializeKernel.h"
 #include "privateuse/Utils/AccessAnalysis/Passes.h"
 #include "privateuse/PucTranslate/PucTranslate.h"
 
@@ -100,14 +99,6 @@ void init_triton_privateuse(py::module_& m)
     context.appendDialectRegistry(registry);
     context.loadAllAvailableDialects();
   });
-
-  m.def(
-    "add_specialize_kernel",
-    [](PassManager& pm, std::vector<triton::SpecializeConstant> constants, std::vector<int64_t> grid) {
-      pm.addPass(triton::createSpecializeKernelPass(std::move(constants), std::move(grid)));
-    },
-    py::arg("pm"), py::arg("constants"), py::arg("grid")
-  );
 
   m.def("add_analyze_access", [](PassManager& pm) { pm.addPass(triton::createAnalyzeAccessPass()); }, py::arg("pm"));
 

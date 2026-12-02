@@ -14,6 +14,7 @@
 #include "mlir/IR/BuiltinAttributes.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/Diagnostics.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 
 #include <algorithm>
@@ -51,6 +52,13 @@ bool getConstBool(Value value, bool& out)
   return true;
 }
 
+std::optional<int64_t> constValue(const ExprPtr& expr)
+{
+  if (!expr) return int64_t{0};
+  if (!expr->isConst()) return std::nullopt;
+  return expr->value;
+}
+
 SmallVector<int64_t> shapeOf(Type type)
 {
   SmallVector<int64_t> shape;
@@ -62,15 +70,8 @@ SmallVector<AccessDim> scalarDims(ArrayRef<int64_t> shape)
 {
   SmallVector<AccessDim> dims;
   dims.reserve(shape.size());
-  for (int64_t size : shape) dims.push_back(AccessDim{ScalarExpr::cst(0), size, 0});
+  for (int64_t size : shape) dims.push_back(AccessDim{ScalarExpr::cst(0), size, ScalarExpr::cst(0)});
   return dims;
-}
-
-bool areDimsStrideless(const SmallVector<AccessDim>& dims)
-{
-  for (const AccessDim& dim : dims)
-    if (dim.stride != 0 || !dim.start || !dim.start->isConst()) return false;
-  return true;
 }
 
 bool dependsOnLoopIv(const ExprPtr& expr, unsigned id)
@@ -80,14 +81,15 @@ bool dependsOnLoopIv(const ExprPtr& expr, unsigned id)
   return dependsOnLoopIv(expr->lhs, id) || dependsOnLoopIv(expr->rhs, id);
 }
 
-std::optional<int64_t> constantFactor(const AccessView& view)
+std::optional<ExprPtr> scalarFactorOf(const AccessView& view)
 {
-  if (view.base || !areDimsStrideless(view.dims)) return std::nullopt;
-  if (view.offset && !view.offset->isConst()) return std::nullopt;
-  int64_t sum = view.offset ? view.offset->value : 0;
-  for (const AccessDim& dim : view.dims)
-    if (llvm::AddOverflow(sum, dim.start->value, sum)) return std::nullopt;
-  return sum;
+  if (view.base) return std::nullopt;
+  for (const AccessDim& dim : view.dims) {
+    std::optional<int64_t> stride = constValue(dim.stride);
+    if (!stride || *stride != 0) return std::nullopt;
+    if (!dim.start || !dim.start->isConst() || dim.start->value != 0) return std::nullopt;
+  }
+  return view.offset ? view.offset : ScalarExpr::cst(0);
 }
 
 bool isPointerLike(Type type)
@@ -141,10 +143,12 @@ Interval rangeOfValue(const ExprPtr& offset, const SmallVector<AccessDim>& dims,
     Interval span;
     span.hasLo = true;
     span.hasHi = true;
-    if (dim.stride > 0) {
-      if (llvm::MulOverflow(dim.stride, dim.size - 1, span.hi)) return Interval::unknown();
-    } else if (dim.stride < 0) {
-      if (llvm::MulOverflow(dim.stride, dim.size - 1, span.lo)) return Interval::unknown();
+    std::optional<int64_t> stride = constValue(dim.stride);
+    if (!stride) return Interval::unknown();
+    if (*stride > 0) {
+      if (llvm::MulOverflow(*stride, dim.size - 1, span.hi)) return Interval::unknown();
+    } else if (*stride < 0) {
+      if (llvm::MulOverflow(*stride, dim.size - 1, span.lo)) return Interval::unknown();
     }
     total = addIntervals(total, span);
   }
@@ -185,15 +189,22 @@ std::optional<bool> foldConstantComparison(const AccessView& diff, bool strict, 
 
 void evaluateBound(const LinearBound& bound, int64_t size, const SymbolBounds& bounds, bool& holds, bool& fails)
 {
+  std::optional<int64_t> stride = constValue(bound.stride);
+  if (!stride) {
+    holds = false;
+    fails = false;
+    return;
+  }
+
   int64_t span   = 0;
-  bool spanKnown = !llvm::MulOverflow(bound.stride, size - 1, span);
+  bool spanKnown = !llvm::MulOverflow(*stride, size - 1, span);
 
   Interval atStart = rangeOfExpr(bound.offset, bounds);
   Interval atEnd   = Interval::unknown();
   if (spanKnown) atEnd = addIntervals(atStart, Interval::point(span));
 
-  Interval atMin = bound.stride < 0 ? atEnd : atStart;
-  Interval atMax = bound.stride < 0 ? atStart : atEnd;
+  Interval atMin = *stride < 0 ? atEnd : atStart;
+  Interval atMax = *stride < 0 ? atStart : atEnd;
 
   if (!bound.lower) {
     holds = bound.strict ? (atMax.hasHi && atMax.hi < 0) : (atMax.hasHi && atMax.hi <= 0);
@@ -279,37 +290,28 @@ LogicalResult AccessView::normalize(Type resultType, Location loc)
   return success();
 }
 
-bool AccessView::isInjective() const
+Injectivity AccessView::injectivity() const
 {
-  SmallVector<const AccessDim*> sorted;
-  for (const AccessDim& dim : dims)
-    if (dim.size > 1) sorted.push_back(&dim);
-  llvm::sort(sorted, [](const AccessDim* lhs, const AccessDim* rhs) { return lhs->stride < rhs->stride; });
+  SmallVector<std::pair<int64_t, const AccessDim*>> sorted;
+  for (const AccessDim& dim : dims) {
+    if (dim.size <= 1) continue;
+    std::optional<int64_t> stride = constValue(dim.stride);
+    if (!stride) return Injectivity::Unknown;
+    sorted.emplace_back(*stride, &dim);
+  }
+  llvm::sort(sorted, [](const auto& lhs, const auto& rhs) { return lhs.first < rhs.first; });
 
   int64_t span = 0;
-  for (const AccessDim* dim : sorted) {
-    if (dim->stride <= span) return false;
+  for (const auto& [stride, dim] : sorted) {
+    if (stride <= span) return Injectivity::Disproven;
     int64_t extent = 0;
-    if (llvm::MulOverflow(dim->size - 1, dim->stride, extent) || llvm::AddOverflow(span, extent, span))
+    if (llvm::MulOverflow(dim->size - 1, stride, extent) || llvm::AddOverflow(span, extent, span))
       span = std::numeric_limits<int64_t>::max();
   }
-  return true;
+  return Injectivity::Proven;
 }
 
-AccessAnalyzer::AccessAnalyzer(ModuleOp module)
-{
-  if (auto grid = module->getAttrOfType<DenseI64ArrayAttr>(kGridAttr)) {
-    for (int axis = 0; axis < kNumAxes && axis < grid.size(); ++axis) {
-      if (grid[axis] <= 0) continue;
-      Interval interval;
-      interval.hasLo     = true;
-      interval.hasHi     = true;
-      interval.lo        = 0;
-      interval.hi        = grid[axis] - 1;
-      bounds_.pids[axis] = interval;
-    }
-  }
-}
+AccessAnalyzer::AccessAnalyzer(ModuleOp module) {}
 
 unsigned AccessAnalyzer::loopId(Operation* loop)
 {
@@ -370,6 +372,13 @@ FailureOr<ExprPtr> AccessAnalyzer::buildScalar(Value value)
         recordLoopIv(loop);
         return ScalarExpr::sym(SymKind::LoopIv, loopId(loop));
       }
+    if (arg.getOwner()->isEntryBlock() && isa<FunctionOpInterface>(arg.getOwner()->getParentOp())) {
+      if (isa<IntegerType, IndexType>(arg.getType())) {
+        auto [it, inserted] = argIds_.try_emplace(arg, argValues_.size());
+        if (inserted) argValues_.push_back(arg);
+        return ScalarExpr::sym(SymKind::Arg, it->second);
+      }
+    }
     return emitFailure(value.getLoc(), "unsupported block argument in address expression");
   }
 
@@ -396,6 +405,13 @@ FailureOr<ExprPtr> AccessAnalyzer::buildScalar(Value value)
 
 Value AccessAnalyzer::materializeSymbol(SymKind kind, unsigned id, OpBuilder& builder, Location loc)
 {
+  if (kind == SymKind::Arg) {
+    Value value = id < argValues_.size() ? argValues_[id] : Value();
+    if (!value) return {};
+    if (isa<IndexType>(value.getType())) return value;
+    return arith::IndexCastOp::create(builder, loc, builder.getIndexType(), value);
+  }
+
   Value value = kind == SymKind::LoopIv ? ivValues_.lookup(id) : pidValues_[static_cast<unsigned>(kind)];
   if (!value) return {};
   if (isa<IndexType>(value.getType())) return value;
@@ -450,7 +466,9 @@ FailureOr<Value> AccessAnalyzer::materializeBoundCount(const LinearBound& bound,
 
   Value zero  = arith::ConstantIndexOp::create(builder, loc, 0);
   Value limit = arith::SubIOp::create(builder, loc, zero, *offset);
-  Value step  = arith::ConstantIndexOp::create(builder, loc, bound.stride);
+  FailureOr<Value> stepOr = materializeIndex(bound.stride, builder, loc);
+  if (failed(stepOr)) return failure();
+  Value step = *stepOr;
   Value count = bound.strict ? Value(arith::CeilDivSIOp::create(builder, loc, limit, step))
                              : Value(arith::FloorDivSIOp::create(builder, loc, limit, step));
   if (!bound.strict) {
@@ -492,16 +510,16 @@ AccessAnalyzer::materializeMaskSizes(const AccessInfo& info, OpBuilder& builder,
   return sizes;
 }
 
-FailureOr<AccessView> AccessAnalyzer::scale(AccessView value, int64_t factor, Location loc)
+FailureOr<AccessView> AccessAnalyzer::scale(AccessView value, ExprPtr factor, Location loc)
 {
   if (value.base) return emitFailure(loc, "cannot scale a pointer");
-  ExprPtr factorExpr = ScalarExpr::cst(factor);
+  if (!factor) factor = ScalarExpr::cst(0);
   AccessView view;
-  view.offset = value.offset ? ScalarExpr::mul(value.offset, factorExpr) : nullptr;
+  view.offset = value.offset ? ScalarExpr::mul(value.offset, factor) : nullptr;
   view.dims   = std::move(value.dims);
   for (AccessDim& dim : view.dims) {
-    dim.start = ScalarExpr::mul(dim.start, factorExpr);
-    if (llvm::MulOverflow(dim.stride, factor, dim.stride)) return emitFailure(loc, "overflow while scaling strides");
+    dim.start  = ScalarExpr::mul(dim.start, factor);
+    dim.stride = ScalarExpr::mul(dim.stride, factor);
   }
   return view;
 }
@@ -525,11 +543,7 @@ AccessAnalyzer::combineViews(AccessView lhs, AccessView rhs, bool subtract, Type
     if (left.size && right.size && left.size != right.size)
       return emitFailure(loc, "shape mismatch in address arithmetic");
     view.dims[i].start = subtract ? ScalarExpr::sub(left.start, right.start) : ScalarExpr::add(left.start, right.start);
-    int64_t stride     = 0;
-    if (subtract ? llvm::SubOverflow(left.stride, right.stride, stride)
-                 : llvm::AddOverflow(left.stride, right.stride, stride))
-      return emitFailure(loc, "overflow while combining strides");
-    view.dims[i].stride = stride;
+    view.dims[i].stride = subtract ? ScalarExpr::sub(left.stride, right.stride) : ScalarExpr::add(left.stride, right.stride);
     view.dims[i].size   = left.size ? left.size : right.size;
   }
   if (failed(view.normalize(resultType, loc))) return failure();
@@ -586,7 +600,7 @@ FailureOr<AccessView> AccessAnalyzer::resolveIterArg(BlockArgument arg)
   recordLoopIv(loop);
   bool stepDependsOnIv = dependsOnLoopIv(step->offset, ivId);
   for (const AccessDim& dim : step->dims) stepDependsOnIv |= dependsOnLoopIv(dim.start, ivId);
-  if (stepDependsOnIv || !areDimsStrideless(step->dims)) {
+  if (stepDependsOnIv || !scalarFactorOf(*step)) {
     deferred_ = DeferredReason::DataDependentOffset;
     return failure();
   }
@@ -615,7 +629,7 @@ FailureOr<AccessView> AccessAnalyzer::resolveIterArg(BlockArgument arg)
     if (base.size && inc.size && base.size != inc.size)
       return emitFailure(loc, "shape mismatch across the loop-carried pointer");
     view.dims[i].start  = ScalarExpr::add(base.start, ScalarExpr::mul(trip, inc.start));
-    view.dims[i].stride = base.stride + inc.stride;
+    view.dims[i].stride = ScalarExpr::add(base.stride, inc.stride);
     view.dims[i].size   = base.size ? base.size : inc.size;
   }
 
@@ -659,7 +673,7 @@ FailureOr<AccessView> AccessAnalyzer::buildMakeRange(MakeRangeOp op, ArrayRef<in
   int64_t begin = op.getStartAttr().getInt();
   int64_t end   = op.getEndAttr().getInt();
   AccessView view;
-  view.dims.push_back(AccessDim{ScalarExpr::cst(begin), shape.empty() ? end - begin : shape.front(), 1});
+  view.dims.push_back(AccessDim{ScalarExpr::cst(begin), shape.empty() ? end - begin : shape.front(), ScalarExpr::cst(1)});
   if (failed(view.normalize(op.getType(), op.getLoc()))) return failure();
   return view;
 }
@@ -672,7 +686,9 @@ FailureOr<AccessView> AccessAnalyzer::buildExpandDims(ExpandDimsOp op, ArrayRef<
   if (axis > src->dims.size()) return emitFailure(op.getLoc(), "expand_dims axis out of range");
 
   AccessView view = std::move(*src);
-  view.dims.insert(view.dims.begin() + axis, AccessDim{ScalarExpr::cst(0), shape.empty() ? 1 : shape[axis], 0});
+  view.dims.insert(
+    view.dims.begin() + axis, AccessDim{ScalarExpr::cst(0), shape.empty() ? 1 : shape[axis], ScalarExpr::cst(0)}
+  );
   if (failed(view.normalize(op.getType(), op.getLoc()))) return failure();
   return view;
 }
@@ -686,7 +702,7 @@ FailureOr<AccessView> AccessAnalyzer::buildBroadcast(BroadcastOp op, ArrayRef<in
   for (size_t d = 0; d < src->dims.size(); ++d) {
     if (src->dims[d].size == shape[d]) continue;
     if (src->dims[d].size != 1) return emitFailure(op.getLoc(), "broadcast changes a non-unit dimension");
-    src->dims[d] = AccessDim{src->dims[d].start, shape[d], 0};
+    src->dims[d] = AccessDim{src->dims[d].start, shape[d], ScalarExpr::cst(0)};
   }
   return src;
 }
@@ -713,7 +729,7 @@ FailureOr<AccessView> AccessAnalyzer::buildReshape(ReshapeOp op, ArrayRef<int64_
     if (next < src->dims.size() && src->dims[next].size == size) {
       view.dims.push_back(src->dims[next++]);
     } else if (size == 1) {
-      view.dims.push_back(AccessDim{ScalarExpr::cst(0), 1, 0});
+      view.dims.push_back(AccessDim{ScalarExpr::cst(0), 1, ScalarExpr::cst(0)});
     } else {
       return emitFailure(op.getLoc(), "reshape changes the address layout");
     }
@@ -734,9 +750,9 @@ FailureOr<AccessView> AccessAnalyzer::buildMultiply(arith::MulIOp op)
   auto rhs = buildValue(op.getRhs());
   if (failed(rhs)) return failure();
 
-  if (auto factor = constantFactor(*lhs)) return scale(std::move(*rhs), *factor, op.getLoc());
-  if (auto factor = constantFactor(*rhs)) return scale(std::move(*lhs), *factor, op.getLoc());
-  return emitFailure(op.getLoc(), "non-constant multiplication");
+  if (auto factor = scalarFactorOf(*lhs)) return scale(std::move(*rhs), *factor, op.getLoc());
+  if (auto factor = scalarFactorOf(*rhs)) return scale(std::move(*lhs), *factor, op.getLoc());
+  return emitFailure(op.getLoc(), "non-scalar multiplication");
 }
 
 FailureOr<AccessView> AccessAnalyzer::buildBlockArgument(BlockArgument arg)
@@ -890,8 +906,11 @@ FailureOr<AccessMask> AccessAnalyzer::buildCompareMask(arith::CmpIOp op, size_t 
   if (failed(diff)) return failure();
 
   SmallVector<size_t> varying;
-  for (size_t d = 0; d < diff->dims.size(); ++d)
-    if (diff->dims[d].stride != 0) varying.push_back(d);
+  for (size_t d = 0; d < diff->dims.size(); ++d) {
+    std::optional<int64_t> stride = constValue(diff->dims[d].stride);
+    if (!stride) return emitFailure(loc, "mask varies along a dimension with a run-time stride");
+    if (*stride != 0) varying.push_back(d);
+  }
 
   if (varying.empty()) {
     auto folded = foldConstantComparison(*diff, predicate->strict, bounds_);
@@ -909,7 +928,7 @@ FailureOr<AccessMask> AccessAnalyzer::buildCompareMask(arith::CmpIOp op, size_t 
   }
   offset = ScalarExpr::add(offset, diff->dims[dimIndex].start);
 
-  int64_t stride = diff->dims[dimIndex].stride;
+  int64_t stride = *constValue(diff->dims[dimIndex].stride);
   bool lower     = stride < 0;
   if (lower) {
     offset = ScalarExpr::neg(offset);
@@ -919,7 +938,7 @@ FailureOr<AccessMask> AccessAnalyzer::buildCompareMask(arith::CmpIOp op, size_t 
   AccessMask mask;
   mask.kind = MaskKind::Box;
   mask.dimBounds.resize(rank);
-  mask.dimBounds[dimIndex].push_back(LinearBound{offset, stride, predicate->strict, lower});
+  mask.dimBounds[dimIndex].push_back(LinearBound{offset, ScalarExpr::cst(stride), predicate->strict, lower});
   return mask;
 }
 
@@ -1009,7 +1028,8 @@ FailureOr<AccessInfo> AccessAnalyzer::analyzeAccess(Value ptr, Value mask, bool 
   classifyMask(info.mask, sizes);
 
   for (const AccessDim& dim : info.view.dims) {
-    if (dim.stride < 0) {
+    std::optional<int64_t> stride = constValue(dim.stride);
+    if (stride && *stride < 0) {
       info.deferred = DeferredReason::NegativeStride;
       break;
     }

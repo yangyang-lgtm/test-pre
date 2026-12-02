@@ -15,7 +15,7 @@ class Operation;
 
 namespace triton {
 
-enum class SymKind : uint8_t { PidX, PidY, PidZ, LoopIv };
+enum class SymKind : uint8_t { PidX, PidY, PidZ, LoopIv, Arg };
 
 struct ScalarExpr;
 using ExprPtr = std::shared_ptr<const ScalarExpr>;

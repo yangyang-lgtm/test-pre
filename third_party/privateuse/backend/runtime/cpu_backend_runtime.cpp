@@ -16,6 +16,7 @@ int64_t get_physical_id()
   return g_thread_id;
 }
 
+
 void* alloc(int64_t bytes, int64_t alignment)
 {
   if (alignment <= 0) alignment = alignof(std::max_align_t);

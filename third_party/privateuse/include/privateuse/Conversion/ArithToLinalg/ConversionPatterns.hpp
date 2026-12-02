@@ -10,7 +10,9 @@
 #include "mlir/Dialect/Utils/ReshapeOpsUtils.h"
 #include "mlir/IR/BuiltinTypes.h"
 #include "mlir/IR/IRMapping.h"
+#include "mlir/Interfaces/FunctionInterfaces.h"
 #include "mlir/Transforms/DialectConversion.h"
+#include "privateuse/Utils/Constants.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 
 namespace mlir {
@@ -341,6 +343,23 @@ struct TransposeConverter : public OpConversionPattern<triton::TransOp>
   }
 };
 
+struct NumProgramsOpConverter : public OpConversionPattern<triton::GetNumProgramsOp>
+{
+  using OpConversionPattern<triton::GetNumProgramsOp>::OpConversionPattern;
+
+  LogicalResult matchAndRewrite(
+    triton::GetNumProgramsOp op, OpAdaptor adaptor, ConversionPatternRewriter& rewriter
+  ) const override
+  {
+    int64_t axis = static_cast<int64_t>(op.getAxis());
+    auto func    = op->getParentOfType<FunctionOpInterface>();
+    if (!func || axis < 0 || axis >= kNumAxes || func.getNumArguments() < kNumAxes)
+      return op.emitError("arith-to-linalg: kernel has no grid arguments");
+    rewriter.replaceOp(op, func.getArgument(func.getNumArguments() - kNumAxes + axis));
+    return success();
+  }
+};
+
 static void populateArithToLinalgConversionPatterns(RewritePatternSet& patterns)
 {
   // clang-format off
@@ -354,7 +373,8 @@ static void populateArithToLinalgConversionPatterns(RewritePatternSet& patterns)
     ReshapeConverter,
     ReduceConverter,
     DotConverter,
-    TransposeConverter
+    TransposeConverter,
+    NumProgramsOpConverter
   >(patterns.getContext());
   // clang-format on
 

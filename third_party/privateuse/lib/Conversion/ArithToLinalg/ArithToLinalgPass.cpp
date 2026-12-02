@@ -15,8 +15,12 @@
 #include "mlir/IR/Operation.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
+#include "privateuse/Utils/Constants.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 
+#include <array>
+
+#define GEN_PASS_DECL_ARITHTOLINALG
 #define GEN_PASS_DEF_ARITHTOLINALG
 #include "privateuse/Conversion/ArithToLinalg/Passes.h.inc"
 
@@ -43,9 +47,39 @@ bool isElementwiseMappableOnRankedTensors(Operation* op)
   });
 }
 
+void addProgramInfo(triton::FuncOp func)
+{
+  unsigned numArgs = func.getNumArguments();
+  if (numArgs >= kNumAxes) {
+    bool tagged = true;
+    for (unsigned i = 0; i < kNumAxes && tagged; ++i)
+      tagged = func.getArgAttrOfType<StringAttr>(numArgs - kNumAxes + i, kNumGridAttr) != nullptr;
+    if (tagged) return;
+  }
+
+  static constexpr std::array<llvm::StringLiteral, kNumAxes> axisNames = {kNumGridX, kNumGridY, kNumGridZ};
+
+  OpBuilder b(func);
+  auto funcType = func.getFunctionType();
+  SmallVector<Type> inputs(funcType.getInputs());
+  inputs.append(kNumAxes, b.getI32Type());
+  func.setFunctionType(b.getFunctionType(inputs, funcType.getResults()));
+
+  SmallVector<DictionaryAttr> argAttrs;
+  if (func.getAllArgAttrs()) func.getAllArgAttrs(argAttrs);
+  argAttrs.resize(funcType.getInputs().size(), DictionaryAttr());
+
+  for (unsigned i = 0; i < kNumAxes; ++i)
+    argAttrs.push_back(b.getDictionaryAttr(b.getNamedAttr(kNumGridAttr, b.getStringAttr(axisNames[i]))));
+  func.setAllArgAttrs(argAttrs);
+
+  for (unsigned i = 0; i < kNumAxes; ++i) func.getFunctionBody().front().addArgument(b.getI32Type(), func.getLoc());
+}
+
 struct ArithToLinalgPass : public ::impl::ArithToLinalgBase<ArithToLinalgPass>
 {
   using ArithToLinalgBase::ArithToLinalgBase;
+
 
   void getDependentDialects(DialectRegistry& registry) const override
   {
@@ -92,6 +126,7 @@ struct ArithToLinalgPass : public ::impl::ArithToLinalgBase<ArithToLinalgPass>
     });
 
     populateArithToLinalgConversionPatterns(patterns);
+    for (auto func : module.getOps<triton::FuncOp>()) addProgramInfo(func);
 
     if (failed(applyPartialConversion(module, target, std::move(patterns)))) {
       signalPassFailure();

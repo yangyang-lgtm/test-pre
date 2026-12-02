@@ -10,6 +10,7 @@
 #include "mlir/IR/BuiltinOps.h"
 #include "mlir/Support/LogicalResult.h"
 
+#include <array>
 #include <cstdint>
 
 namespace mlir {
@@ -42,11 +43,13 @@ enum class DeferredReason : uint8_t {
   Atomic,
 };
 
+enum class Injectivity : uint8_t { Proven, Unknown, Disproven };
+
 struct AccessDim
 {
   ExprPtr start;
-  int64_t size   = 0;
-  int64_t stride = 0;
+  int64_t size = 0;
+  ExprPtr stride;
 };
 
 struct AccessView
@@ -56,15 +59,15 @@ struct AccessView
   SmallVector<AccessDim> dims;
 
   LogicalResult normalize(Type resultType, Location loc);
-  bool isInjective() const;
+  Injectivity injectivity() const;
 };
 
 struct LinearBound
 {
   ExprPtr offset;
-  int64_t stride = 0;
-  bool strict    = false;
-  bool lower     = false;
+  ExprPtr stride;
+  bool strict = false;
+  bool lower  = false;
 };
 
 enum class MaskKind {
@@ -124,7 +127,7 @@ private:
   FailureOr<AccessView> combineValues(Value lhs, Value rhs, bool subtract, Value result);
   FailureOr<AccessView> combineViews(AccessView lhs, AccessView rhs, bool subtract, Type resultType, Location loc);
   FailureOr<AccessView> resolveIterArg(BlockArgument arg);
-  FailureOr<AccessView> scale(AccessView value, int64_t factor, Location loc);
+  FailureOr<AccessView> scale(AccessView value, ExprPtr factor, Location loc);
 
   FailureOr<AccessMask> buildMask(Value value, size_t rank);
   FailureOr<AccessMask> buildMaskImpl(Value value, size_t rank);
@@ -142,6 +145,8 @@ private:
   llvm::DenseMap<Operation*, unsigned> loopIds_;
   unsigned nextLoopId_ = 0;
   llvm::DenseSet<Value> resolving_;
+  llvm::DenseMap<Value, unsigned> argIds_;
+  SmallVector<Value> argValues_;
   DeferredReason deferred_               = DeferredReason::None;
   std::array<Value, kNumAxes> pidValues_ = {};
   llvm::DenseMap<unsigned, Value> ivValues_;

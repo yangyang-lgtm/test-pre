@@ -27,6 +27,10 @@ def ArithToLinalg : Pass<"privateuse-arith-to-linalg", "mlir::ModuleOp"> {
 
     A trailing walk warns about non-pointer tensor-valued Triton ops that no
     converter handles, so silent gaps surface early instead of at bufferize.
+
+    The pass also appends the launch grid to every kernel as three trailing i32
+    arguments (tagged pumem.num_grid = x / y / z) and folds tt.get_num_programs
+    to the matching argument, so the grid stays a run-time value.
   }];
   let constructor = "mlir::triton::createArithToLinalgPass()";
 }

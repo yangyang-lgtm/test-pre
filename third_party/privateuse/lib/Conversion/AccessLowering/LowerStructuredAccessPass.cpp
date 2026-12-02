@@ -2,6 +2,7 @@
 #include "privateuse/Conversion/AccessLowering/Passes.h"
 #include "privateuse/Utils/Constants.h"
 #include "privateuse/Utils/Utils.h"
+#include "privateuse/Utils/Utils.h"
 
 #include "llvm/ADT/DenseMap.h"
 #include "llvm/ADT/STLExtras.h"
@@ -22,6 +23,7 @@
 #include <algorithm>
 #include <limits>
 
+#define GEN_PASS_DECL_LOWERSTRUCTUREDACCESS
 #define GEN_PASS_DEF_LOWERSTRUCTUREDACCESS
 #include "privateuse/Conversion/AccessLowering/Passes.h.inc"
 
@@ -65,29 +67,35 @@ int64_t ceilDiv(int64_t lhs, int64_t rhs)
   return quotient;
 }
 
-bool isMaskWindowInjective(const AccessInfo& info)
+Injectivity maskWindowInjectivity(const AccessInfo& info)
 {
-  if (info.mask.kind == MaskKind::None || info.mask.kind == MaskKind::ProvenTrue) return false;
+  if (info.mask.kind == MaskKind::None || info.mask.kind == MaskKind::ProvenTrue) return Injectivity::Unknown;
 
   AccessView window = info.view;
   for (auto [d, dim] : llvm::enumerate(window.dims)) {
     for (const LinearBound& bound : info.mask.dimBounds[d]) {
-      if (bound.lower) return false;
-      if (!bound.offset->isConst() || bound.offset->value == std::numeric_limits<int64_t>::min()) return false;
+      if (bound.lower) return Injectivity::Disproven;
+      if (!bound.offset || !bound.offset->isConst() || bound.offset->value == std::numeric_limits<int64_t>::min())
+        return Injectivity::Unknown;
+      if (!bound.stride || !bound.stride->isConst() || bound.stride->value == 0) return Injectivity::Unknown;
       int64_t limit = -bound.offset->value;
-      if (!bound.strict && limit == std::numeric_limits<int64_t>::max()) return false;
-      int64_t count = bound.strict ? ceilDiv(limit, bound.stride) : floorDiv(limit, bound.stride) + 1;
-      dim.size      = std::min(dim.size, std::max<int64_t>(count, 0));
+      if (!bound.strict && limit == std::numeric_limits<int64_t>::max()) return Injectivity::Unknown;
+      int64_t count =
+        bound.strict ? ceilDiv(limit, bound.stride->value) : floorDiv(limit, bound.stride->value) + 1;
+      dim.size = std::min(dim.size, std::max<int64_t>(count, 0));
     }
   }
-  return window.isInjective();
+  return window.injectivity();
 }
 
 bool isLowerable(const AccessInfo& info, Type pointerType, Operation* op, triton::FuncOp func)
 {
   if (info.deferred != DeferredReason::None) return false;
   if (info.mask.kind == MaskKind::ScalarDynamic || info.mask.kind == MaskKind::ProvenFalse) return false;
-  if (isa<StoreOp>(op) && !info.view.isInjective() && !isMaskWindowInjective(info)) return false;
+  if (isa<StoreOp>(op)) {
+    if (info.view.injectivity() == Injectivity::Disproven && maskWindowInjectivity(info) != Injectivity::Proven)
+      return false;
+  }
   auto base = dyn_cast<BlockArgument>(info.view.base);
   if (!base || base.getOwner() != &func.getBody().front()) return false;
   auto baseType = dyn_cast<triton::PointerType>(base.getType());
@@ -158,9 +166,17 @@ private:
       total         = ScalarExpr::add(std::move(total), dim.start);
       Value dynamic = d < dimSizes.size() ? dimSizes[d] : Value();
       sizes.push_back(dynamic ? ShapedType::kDynamic : dim.size);
-      strides.push_back(dim.stride);
       sizeAttrs.push_back(dynamic ? OpFoldResult(dynamic) : OpFoldResult(builder.getIndexAttr(dim.size)));
-      strideAttrs.push_back(builder.getIndexAttr(dim.stride));
+      if (!dim.stride || dim.stride->isConst()) {
+        int64_t stride = dim.stride ? dim.stride->value : 0;
+        strides.push_back(stride);
+        strideAttrs.push_back(builder.getIndexAttr(stride));
+        continue;
+      }
+      FailureOr<Value> stride = analyzer_.materializeIndex(dim.stride, builder, loc);
+      if (failed(stride)) return failure();
+      strides.push_back(ShapedType::kDynamic);
+      strideAttrs.push_back(*stride);
     }
 
     FailureOr<Value> offset = analyzer_.materializeIndex(total, builder, loc);

@@ -25,7 +25,9 @@ std::string describeDims(const SmallVector<AccessDim>& dims)
     if (d) os << ", ";
     os << "dim" << d << "={start:";
     printExpr(os, dims[d].start);
-    os << ",stride:" << dims[d].stride << ",size:" << dims[d].size << '}';
+    os << ",stride:";
+    printExpr(os, dims[d].stride);
+    os << ",size:" << dims[d].size << '}';
   }
   os << ']';
   os.flush();
@@ -52,7 +54,9 @@ std::string describeMask(const AccessMask& mask)
       const LinearBound& bound = mask.dimBounds[d][b];
       os << '(';
       printExpr(os, bound.offset);
-      os << " + " << bound.stride << "*i" << (bound.strict ? " < 0" : " <= 0") << ')';
+      os << " + ";
+      printExpr(os, bound.stride);
+      os << "*i" << (bound.strict ? " < 0" : " <= 0") << ')';
     }
     os << ']';
   }

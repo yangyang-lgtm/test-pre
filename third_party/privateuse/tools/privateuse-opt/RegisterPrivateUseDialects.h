@@ -57,7 +57,6 @@
 #include "privateuse/Transform/PucSimplifyAssign/Passes.h"
 #include "privateuse/Transform/PucVoidPtrArgs/Passes.h"
 #include "privateuse/Transform/SinkConstantCallArgs/Passes.h"
-#include "privateuse/Transform/SpecializeKernel/Passes.h"
 #include "privateuse/Utils/AccessAnalysis/Passes.h"
 
 #include "mlir/InitAllPasses.h"
@@ -100,7 +99,6 @@ inline void registerPrivateUseDialects(mlir::DialectRegistry& registry)
   mlir::triton::registerPucSimplifyAssignPass();
   mlir::triton::registerPucVoidPtrArgsPass();
   mlir::triton::registerSinkConstantCallArgsPasses();
-  mlir::triton::registerSpecializeKernelPass();
   // clang-format off
   registry.insert<
       mlir::pumem::PUMemDialect,
