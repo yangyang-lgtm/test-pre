@@ -87,6 +87,12 @@ struct AccessMask
   static AccessMask dynamicScalar();
 };
 
+struct MaskWindow
+{
+  SmallVector<Value> offsets;
+  SmallVector<Value> sizes;
+};
+
 struct AccessInfo
 {
   bool isLoad       = false;
@@ -106,8 +112,8 @@ public:
   FailureOr<AccessInfo> analyze(Operation* op);
   FailureOr<Value> materializeIndex(const ExprPtr& expr, OpBuilder& builder, Location loc);
   FailureOr<Value> materializeBoundCount(const LinearBound& bound, OpBuilder& builder, Location loc);
-  FailureOr<Value> materializeDimSize(ArrayRef<LinearBound> bounds, int64_t dimSize, OpBuilder& builder, Location loc);
-  FailureOr<SmallVector<Value>> materializeMaskSizes(const AccessInfo& info, OpBuilder& builder, Location loc);
+  FailureOr<Value> materializeBoundStart(const LinearBound& bound, OpBuilder& builder, Location loc);
+  FailureOr<MaskWindow> materializeMaskWindow(const AccessInfo& info, OpBuilder& builder, Location loc);
 
 private:
   FailureOr<AccessInfo> analyzeAccess(Value ptr, Value mask, bool isLoad, Location loc);

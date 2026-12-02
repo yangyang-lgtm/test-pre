@@ -30,7 +30,7 @@ Type storageElementType(Type element);
 Value maskedFillValue(LoadOp load, Type elementType, OpBuilder& builder, Location loc);
 
 Value createBufferWindow(
-  OpBuilder& builder, Location loc, Value buf, ArrayRef<int64_t> shape, ArrayRef<Value> dimSizes
+  OpBuilder& builder, Location loc, Value buf, ArrayRef<int64_t> shape, ArrayRef<Value> offsets, ArrayRef<Value> sizes
 );
 
 class RewriteError : public std::exception

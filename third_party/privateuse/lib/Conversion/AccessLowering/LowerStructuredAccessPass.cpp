@@ -74,7 +74,7 @@ Injectivity maskWindowInjectivity(const AccessInfo& info)
   AccessView window = info.view;
   for (auto [d, dim] : llvm::enumerate(window.dims)) {
     for (const LinearBound& bound : info.mask.dimBounds[d]) {
-      if (bound.lower) return Injectivity::Disproven;
+      if (bound.lower) continue;
       if (!bound.offset || !bound.offset->isConst() || bound.offset->value == std::numeric_limits<int64_t>::min())
         return Injectivity::Unknown;
       if (!bound.stride || !bound.stride->isConst() || bound.stride->value == 0) return Injectivity::Unknown;
@@ -152,8 +152,9 @@ private:
     return UnrealizedConversionCastOp::create(builder, loc, tokenType, info.view.base).getResult(0);
   }
 
-  FailureOr<Value>
-  materializeView(OpBuilder& builder, Location loc, const AccessInfo& info, Type pointee, ArrayRef<Value> dimSizes = {})
+  FailureOr<Value> materializeView(
+    OpBuilder& builder, Location loc, const AccessInfo& info, Type pointee, const MaskWindow* window = nullptr
+  )
   {
     Value base = materializeBase(info, pointee, builder, loc);
 
@@ -162,29 +163,44 @@ private:
     SmallVector<int64_t> strides;
     SmallVector<OpFoldResult> sizeAttrs;
     SmallVector<OpFoldResult> strideAttrs;
+    SmallVector<Value> strideValues;
     for (auto [d, dim] : llvm::enumerate(info.view.dims)) {
-      total         = ScalarExpr::add(std::move(total), dim.start);
-      Value dynamic = d < dimSizes.size() ? dimSizes[d] : Value();
-      sizes.push_back(dynamic ? ShapedType::kDynamic : dim.size);
-      sizeAttrs.push_back(dynamic ? OpFoldResult(dynamic) : OpFoldResult(builder.getIndexAttr(dim.size)));
+      total      = ScalarExpr::add(std::move(total), dim.start);
+      Value size = window ? window->sizes[d] : Value();
+      sizes.push_back(size ? ShapedType::kDynamic : dim.size);
+      sizeAttrs.push_back(size ? OpFoldResult(size) : OpFoldResult(builder.getIndexAttr(dim.size)));
       if (!dim.stride || dim.stride->isConst()) {
         int64_t stride = dim.stride ? dim.stride->value : 0;
         strides.push_back(stride);
         strideAttrs.push_back(builder.getIndexAttr(stride));
+        strideValues.push_back({});
         continue;
       }
       FailureOr<Value> stride = analyzer_.materializeIndex(dim.stride, builder, loc);
       if (failed(stride)) return failure();
       strides.push_back(ShapedType::kDynamic);
       strideAttrs.push_back(*stride);
+      strideValues.push_back(*stride);
     }
 
     FailureOr<Value> offset = analyzer_.materializeIndex(total, builder, loc);
     if (failed(offset)) return failure();
 
+    Value origin = *offset;
+    if (window) {
+      for (auto [d, dim] : llvm::enumerate(info.view.dims)) {
+        Value lower = window->offsets[d];
+        if (!lower) continue;
+        Value stride = strideValues[d];
+        if (!stride) stride = arith::ConstantIndexOp::create(builder, loc, dim.stride ? dim.stride->value : 0);
+        Value shift = arith::MulIOp::create(builder, loc, lower, stride);
+        origin      = arith::AddIOp::create(builder, loc, origin, shift);
+      }
+    }
+
     auto layout   = StridedLayoutAttr::get(builder.getContext(), ShapedType::kDynamic, strides);
     auto viewType = MemRefType::get(sizes, pointee, layout);
-    return memref::ReinterpretCastOp::create(builder, loc, viewType, base, *offset, sizeAttrs, strideAttrs).getResult();
+    return memref::ReinterpretCastOp::create(builder, loc, viewType, base, origin, sizeAttrs, strideAttrs).getResult();
   }
 
   LogicalResult lowerScalarLoad(LoadOp load, const AccessInfo& info)
@@ -222,15 +238,15 @@ private:
     OpBuilder builder(load);
     Location loc = load.getLoc();
     bool masked  = info.mask.kind != MaskKind::None && info.mask.kind != MaskKind::ProvenTrue;
-    SmallVector<Value> dimSizes;
+    MaskWindow window;
     if (masked) {
-      FailureOr<SmallVector<Value>> sizes = analyzer_.materializeMaskSizes(info, builder, loc);
-      if (failed(sizes)) return failure();
-      dimSizes = std::move(*sizes);
+      FailureOr<MaskWindow> materialized = analyzer_.materializeMaskWindow(info, builder, loc);
+      if (failed(materialized)) return failure();
+      window = std::move(*materialized);
     }
 
     Type elementType      = tensorType.getElementType();
-    FailureOr<Value> view = materializeView(builder, loc, info, elementType, dimSizes);
+    FailureOr<Value> view = materializeView(builder, loc, info, elementType, masked ? &window : nullptr);
     if (failed(view)) return failure();
 
     Value buf = memref::AllocOp::create(
@@ -242,16 +258,16 @@ private:
       if (!fillValue) return failure();
       Value anyPartial = arith::ConstantOp::create(builder, loc, builder.getBoolAttr(false));
       for (auto [d, dimSize] : llvm::enumerate(tensorType.getShape())) {
-        if (!dimSizes[d]) continue;
+        if (!window.sizes[d]) continue;
         Value full = arith::ConstantIndexOp::create(builder, loc, dimSize);
-        Value cmp  = arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::slt, dimSizes[d], full);
+        Value cmp  = arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::slt, window.sizes[d], full);
         anyPartial = arith::OrIOp::create(builder, loc, anyPartial, cmp);
       }
       scf::IfOp::create(builder, loc, anyPartial, [&](OpBuilder& b, Location l) {
         linalg::FillOp::create(b, l, ValueRange{fillValue}, ValueRange{buf});
         scf::YieldOp::create(b, l);
       });
-      dst = createBufferWindow(builder, loc, buf, tensorType.getShape(), dimSizes);
+      dst = createBufferWindow(builder, loc, buf, tensorType.getShape(), window.offsets, window.sizes);
     }
     memref::CopyOp::create(builder, loc, *view, dst);
     Value tensor =
@@ -269,20 +285,22 @@ private:
     OpBuilder builder(store);
     Location loc = store.getLoc();
     bool masked  = info.mask.kind != MaskKind::None && info.mask.kind != MaskKind::ProvenTrue;
-    SmallVector<Value> dimSizes;
+    MaskWindow window;
     if (masked) {
-      FailureOr<SmallVector<Value>> sizes = analyzer_.materializeMaskSizes(info, builder, loc);
-      if (failed(sizes)) return failure();
-      dimSizes = std::move(*sizes);
+      FailureOr<MaskWindow> materialized = analyzer_.materializeMaskWindow(info, builder, loc);
+      if (failed(materialized)) return failure();
+      window = std::move(*materialized);
     }
 
-    FailureOr<Value> view = materializeView(builder, loc, info, tensorType.getElementType(), dimSizes);
+    FailureOr<Value> view =
+      materializeView(builder, loc, info, tensorType.getElementType(), masked ? &window : nullptr);
     if (failed(view)) return failure();
 
     Value buf = bufferization::ToBufferOp::create(
       builder, loc, sramBufferType(tensorType, builder), store.getValue(), /*read_only=*/true
     );
-    Value src = masked ? createBufferWindow(builder, loc, buf, tensorType.getShape(), dimSizes) : buf;
+    Value src =
+      masked ? createBufferWindow(builder, loc, buf, tensorType.getShape(), window.offsets, window.sizes) : buf;
     memref::CopyOp::create(builder, loc, src, *view);
     store->erase();
     return success();

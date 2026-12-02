@@ -481,33 +481,54 @@ FailureOr<Value> AccessAnalyzer::materializeBoundCount(const LinearBound& bound,
   return Value(arith::MaxSIOp::create(builder, loc, zero, count));
 }
 
-FailureOr<Value>
-AccessAnalyzer::materializeDimSize(ArrayRef<LinearBound> bounds, int64_t dimSize, OpBuilder& builder, Location loc)
+FailureOr<Value> AccessAnalyzer::materializeBoundStart(const LinearBound& bound, OpBuilder& builder, Location loc)
 {
-  Value size;
-  for (const LinearBound& bound : bounds) {
-    if (bound.lower) {
-      emitError(loc, "mask bounds with a lower bound are unsupported");
-      return failure();
-    }
-    FailureOr<Value> count = materializeBoundCount(bound, builder, loc);
-    if (failed(count)) return failure();
-    size = size ? arith::MinSIOp::create(builder, loc, size, *count) : *count;
-  }
-  if (!size) return size;
-  return Value(arith::MinSIOp::create(builder, loc, size, arith::ConstantIndexOp::create(builder, loc, dimSize)));
+  FailureOr<Value> offset = materializeIndex(bound.offset, builder, loc);
+  if (failed(offset)) return failure();
+  FailureOr<Value> stepOr = materializeIndex(bound.stride, builder, loc);
+  if (failed(stepOr)) return failure();
+
+  Value zero  = arith::ConstantIndexOp::create(builder, loc, 0);
+  Value limit = arith::SubIOp::create(builder, loc, zero, *offset);
+  Value start = bound.strict ? Value(arith::FloorDivSIOp::create(builder, loc, limit, *stepOr))
+                             : Value(arith::CeilDivSIOp::create(builder, loc, limit, *stepOr));
+  if (!bound.strict) return Value(arith::MaxSIOp::create(builder, loc, zero, start));
+  return Value(arith::AddIOp::create(builder, loc, start, arith::ConstantIndexOp::create(builder, loc, 1)));
 }
 
-FailureOr<SmallVector<Value>>
-AccessAnalyzer::materializeMaskSizes(const AccessInfo& info, OpBuilder& builder, Location loc)
+FailureOr<MaskWindow> AccessAnalyzer::materializeMaskWindow(const AccessInfo& info, OpBuilder& builder, Location loc)
 {
-  SmallVector<Value> sizes(info.view.dims.size());
+  MaskWindow window;
+  size_t rank = info.view.dims.size();
+  window.offsets.resize(rank);
+  window.sizes.resize(rank);
+
+  Value zero = arith::ConstantIndexOp::create(builder, loc, 0);
   for (auto [d, dim] : llvm::enumerate(info.view.dims)) {
-    FailureOr<Value> size = materializeDimSize(info.mask.dimBounds[d], dim.size, builder, loc);
-    if (failed(size)) return failure();
-    sizes[d] = *size;
+    Value lower;
+    Value upper;
+    for (const LinearBound& bound : info.mask.dimBounds[d]) {
+      if (bound.lower) {
+        FailureOr<Value> start = materializeBoundStart(bound, builder, loc);
+        if (failed(start)) return failure();
+        lower = lower ? Value(arith::MaxSIOp::create(builder, loc, lower, *start)) : *start;
+        continue;
+      }
+      FailureOr<Value> count = materializeBoundCount(bound, builder, loc);
+      if (failed(count)) return failure();
+      upper = upper ? Value(arith::MinSIOp::create(builder, loc, upper, *count)) : *count;
+    }
+    if (!lower && !upper) continue;
+
+    Value full        = arith::ConstantIndexOp::create(builder, loc, dim.size);
+    Value lo          = lower ? Value(arith::MaxSIOp::create(builder, loc, zero, lower)) : Value();
+    Value hi          = upper ? Value(arith::MinSIOp::create(builder, loc, upper, full)) : full;
+    Value size        = arith::SubIOp::create(builder, loc, hi, lo ? lo : zero);
+    size              = arith::MaxSIOp::create(builder, loc, zero, size);
+    window.offsets[d] = lo;
+    window.sizes[d]   = size;
   }
-  return sizes;
+  return window;
 }
 
 FailureOr<AccessView> AccessAnalyzer::scale(AccessView value, ExprPtr factor, Location loc)
@@ -1013,17 +1034,6 @@ FailureOr<AccessInfo> AccessAnalyzer::analyzeAccess(Value ptr, Value mask, bool 
       return failure();
     }
     info.mask = std::move(*builtMask);
-    for (size_t d = 0; d < info.mask.dimBounds.size(); ++d) {
-      int64_t dimSize = d < sizes.size() ? sizes[d] : 1;
-      for (const LinearBound& bound : info.mask.dimBounds[d]) {
-        if (!bound.lower) continue;
-        bool holds = false;
-        bool fails = false;
-        evaluateBound(bound, dimSize, bounds_, holds, fails);
-        if (!holds) return AccessInfo::makeDeferred(DeferredReason::DataDependentOffset, isLoad);
-      }
-      llvm::erase_if(info.mask.dimBounds[d], [](const LinearBound& bound) { return bound.lower; });
-    }
   }
   classifyMask(info.mask, sizes);
 

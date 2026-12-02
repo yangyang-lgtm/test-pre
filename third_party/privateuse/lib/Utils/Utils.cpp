@@ -40,17 +40,21 @@ Value maskedFillValue(LoadOp load, Type elementType, OpBuilder& builder, Locatio
   return {};
 }
 
-Value createBufferWindow(OpBuilder& builder, Location loc, Value buf, ArrayRef<int64_t> shape, ArrayRef<Value> dimSizes)
+Value createBufferWindow(
+  OpBuilder& builder, Location loc, Value buf, ArrayRef<int64_t> shape, ArrayRef<Value> offsets, ArrayRef<Value> sizes
+)
 {
-  SmallVector<OpFoldResult> offsets;
-  SmallVector<OpFoldResult> sizes;
+  SmallVector<OpFoldResult> offsetAttrs;
+  SmallVector<OpFoldResult> sizeAttrs;
   SmallVector<OpFoldResult> strides;
   for (auto [d, dimSize] : llvm::enumerate(shape)) {
-    offsets.push_back(builder.getIndexAttr(0));
-    sizes.push_back(dimSizes[d] ? OpFoldResult(dimSizes[d]) : OpFoldResult(builder.getIndexAttr(dimSize)));
+    Value offset = d < offsets.size() ? offsets[d] : Value();
+    Value size   = d < sizes.size() ? sizes[d] : Value();
+    offsetAttrs.push_back(offset ? OpFoldResult(offset) : OpFoldResult(builder.getIndexAttr(0)));
+    sizeAttrs.push_back(size ? OpFoldResult(size) : OpFoldResult(builder.getIndexAttr(dimSize)));
     strides.push_back(builder.getIndexAttr(1));
   }
-  return memref::SubViewOp::create(builder, loc, buf, offsets, sizes, strides);
+  return memref::SubViewOp::create(builder, loc, buf, offsetAttrs, sizeAttrs, strides);
 }
 
 void runWithRestore(Operation* op, llvm::function_ref<void()> body, bool logError)
