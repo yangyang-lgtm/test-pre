@@ -352,10 +352,6 @@ template <int Rank, bool HasMask, typename... Args> void scatter(Args... args)
   );
 }
 
-//===----------------------------------------------------------------------===//
-// Scalar value operations
-//===----------------------------------------------------------------------===//
-
 template <class T> T scalar_addi(T a, T b)
 {
   return a + b;

@@ -33,8 +33,6 @@ Value createBufferWindow(
   OpBuilder& builder, Location loc, Value buf, ArrayRef<int64_t> shape, ArrayRef<Value> dimSizes
 );
 
-/// Error thrown by a speculative rewrite that cannot convert its target. The
-/// message is what runWithRestore reports when logging is enabled.
 class RewriteError : public std::exception
 {
 public:
@@ -46,11 +44,6 @@ private:
   std::string message_;
 };
 
-/// Runs `body`, which may rewrite `op` and throws `RewriteError` when the
-/// rewrite fails. On failure `op` is replaced by a snapshot taken before the
-/// call and the error is swallowed, so the caller keeps the original IR
-/// instead of failing the pipeline. When `logError` is set the error message
-/// is printed.
 void runWithRestore(Operation* op, llvm::function_ref<void()> body, bool logError);
 
 template <typename Fn> int64_t unsignedOp(int64_t lhs, int64_t rhs, Fn op)

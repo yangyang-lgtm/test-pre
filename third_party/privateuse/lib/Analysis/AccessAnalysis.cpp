@@ -594,9 +594,6 @@ FailureOr<AccessView> AccessAnalyzer::resolveIterArg(BlockArgument arg)
   auto initExpr = buildValue(init);
   if (failed(initExpr)) return failure();
 
-  // The pointer advances once per iteration, so the carried offset is the
-  // number of completed iterations times the increment, not the raw induction
-  // variable times the increment.
   FailureOr<ExprPtr> lowerExpr = buildScalar(loop.getLowerBound());
   FailureOr<ExprPtr> stepExpr  = buildScalar(loop.getStep());
   if (failed(lowerExpr) || failed(stepExpr) || !*lowerExpr || !(*lowerExpr)->isConst() || !*stepExpr ||

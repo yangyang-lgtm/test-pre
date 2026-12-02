@@ -223,26 +223,18 @@ def PuArith_AddIOp : PuArith_IntBinaryOpWithOverflowFlags<"addi",
     Example:
 
     ```mlir
-    // Scalar addition.
     %a = puarith.addi %b, %c : i64
 
-    // Scalar addition with overflow flags.
     %a = puarith.addi %b, %c overflow<nsw, nuw> : i64
 
-    // SIMD vector element-wise addition.
     %f = puarith.addi %g, %h : vector<4xi32>
 
-    // Tensor element-wise addition.
     %x = puarith.addi %y, %z : tensor<4x?xi8>
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// AddUIExtendedOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_AddUIExtendedOp : PuArith_Op<"addui_extended", [Pure, Commutative,
     AllTypesMatch<["lhs", "rhs", "sum"]>]> {
@@ -259,13 +251,10 @@ def PuArith_AddUIExtendedOp : PuArith_Op<"addui_extended", [Pure, Commutative,
     Example:
 
     ```mlir
-    // Scalar addition.
     %sum, %overflow = puarith.addui_extended %b, %c : i64, i1
 
-    // Vector element-wise addition.
     %d:2 = puarith.addui_extended %e, %f : vector<4xi32>, vector<4xi1>
 
-    // Tensor element-wise addition.
     %x:2 = puarith.addui_extended %y, %z : tensor<4x?xi8>, tensor<4x?xi1>
     ```
   }];
@@ -291,10 +280,6 @@ def PuArith_AddUIExtendedOp : PuArith_Op<"addui_extended", [Pure, Commutative,
   }];
 }
 
-//===----------------------------------------------------------------------===//
-// SubUIExtendedOp
-//===----------------------------------------------------------------------===//
-
 def PuArith_SubUIExtendedOp : PuArith_Op<"subui_extended", [Pure,
     AllTypesMatch<["lhs", "rhs", "diff"]>]> {
   let summary = [{
@@ -312,13 +297,10 @@ def PuArith_SubUIExtendedOp : PuArith_Op<"subui_extended", [Pure,
     Example:
 
     ```mlir
-    // Scalar subtraction.
     %diff, %borrow = puarith.subui_extended %b, %c : i64, i1
 
-    // Vector element-wise subtraction.
     %d:2 = puarith.subui_extended %e, %f : vector<4xi32>, vector<4xi1>
 
-    // Tensor element-wise subtraction.
     %x:2 = puarith.subui_extended %y, %z : tensor<4x?xi8>, tensor<4x?xi1>
     ```
   }];
@@ -343,10 +325,6 @@ def PuArith_SubUIExtendedOp : PuArith_Op<"subui_extended", [Pure,
     std::optional<SmallVector<int64_t, 4>> getShapeForUnroll();
   }];
 }
-
-//===----------------------------------------------------------------------===//
-// SubIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_SubIOp : PuArith_IntBinaryOpWithOverflowFlags<"subi",
     []> {
@@ -411,26 +389,18 @@ def PuArith_MulIOp : PuArith_IntBinaryOpWithOverflowFlags<"muli",
     Example:
 
     ```mlir
-    // Scalar multiplication.
     %a = puarith.muli %b, %c : i64
 
-    // Scalar multiplication with overflow flags.
     %a = puarith.muli %b, %c overflow<nsw, nuw> : i64
 
-    // SIMD vector element-wise multiplication.
     %f = puarith.muli %g, %h : vector<4xi32>
 
-    // Tensor element-wise multiplication.
     %x = puarith.muli %y, %z : tensor<4x?xi8>
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// MulSIExtendedOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MulSIExtendedOp : PuArith_Op<"mulsi_extended", [Pure, Commutative,
     AllTypesMatch<["lhs", "rhs", "low", "high"]>]> {
@@ -447,13 +417,10 @@ def PuArith_MulSIExtendedOp : PuArith_Op<"mulsi_extended", [Pure, Commutative,
     Example:
 
     ```mlir
-    // Scalar multiplication.
     %low, %high = puarith.mulsi_extended %a, %b : i32
 
-    // Vector element-wise multiplication.
     %c:2 = puarith.mulsi_extended %d, %e : vector<4xi32>
 
-    // Tensor element-wise multiplication.
     %x:2 = puarith.mulsi_extended %y, %z : tensor<4x?xi8>
     ```
   }];
@@ -471,10 +438,6 @@ def PuArith_MulSIExtendedOp : PuArith_Op<"mulsi_extended", [Pure, Commutative,
   }];
 }
 
-//===----------------------------------------------------------------------===//
-// MulUIExtendedOp
-//===----------------------------------------------------------------------===//
-
 def PuArith_MulUIExtendedOp : PuArith_Op<"mului_extended", [Pure, Commutative,
     AllTypesMatch<["lhs", "rhs", "low", "high"]>]> {
   let summary = [{
@@ -490,13 +453,10 @@ def PuArith_MulUIExtendedOp : PuArith_Op<"mului_extended", [Pure, Commutative,
     Example:
 
     ```mlir
-    // Scalar multiplication.
     %low, %high = puarith.mului_extended %a, %b : i32
 
-    // Vector element-wise multiplication.
     %c:2 = puarith.mului_extended %d, %e : vector<4xi32>
 
-    // Tensor element-wise multiplication.
     %x:2 = puarith.mului_extended %y, %z : tensor<4x?xi8>
     ```
   }];
@@ -513,10 +473,6 @@ def PuArith_MulUIExtendedOp : PuArith_Op<"mului_extended", [Pure, Commutative,
     std::optional<SmallVector<int64_t, 4>> getShapeForUnroll();
   }];
 }
-
-//===----------------------------------------------------------------------===//
-// DivUIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_DivUIOp : PuArith_IntBinaryOpWithExactFlag<"divui",
     [ConditionallySpeculatable]> {
@@ -603,22 +559,16 @@ def PuArith_CeilDivUIOp : PuArith_IntBinaryOp<"ceildivui",
     Example:
 
     ```mlir
-    // Scalar unsigned integer division.
     %a = puarith.ceildivui %b, %c : i64
     ```
   }];
 
   let extraClassDeclaration = [{
-    /// Interface method for ConditionallySpeculatable.
     Speculation::Speculatability getSpeculatability();
   }];
 
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// CeilDivSIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_CeilDivSIOp : PuArith_IntBinaryOp<"ceildivsi",
                                           [ConditionallySpeculatable]> {
@@ -634,22 +584,16 @@ def PuArith_CeilDivSIOp : PuArith_IntBinaryOp<"ceildivsi",
     Example:
 
     ```mlir
-    // Scalar signed integer division.
     %a = puarith.ceildivsi %b, %c : i64
     ```
   }];
 
   let extraClassDeclaration = [{
-    /// Interface method for ConditionallySpeculatable.
     Speculation::Speculatability getSpeculatability();
   }];
 
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// FloorDivSIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_FloorDivSIOp : PuArith_TotalIntBinaryOp<"floordivsi"> {
   let summary = "signed floor integer division operation";
@@ -664,17 +608,12 @@ def PuArith_FloorDivSIOp : PuArith_TotalIntBinaryOp<"floordivsi"> {
     Example:
 
     ```mlir
-    // Scalar signed integer division.
     %a = puarith.floordivsi %b, %c : i64
 
     ```
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// RemUIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_RemUIOp : PuArith_IntBinaryOp<"remui",
                                       [ConditionallySpeculatable]> {
@@ -690,28 +629,20 @@ def PuArith_RemUIOp : PuArith_IntBinaryOp<"remui",
     Example:
 
     ```mlir
-    // Scalar unsigned integer division remainder.
     %a = puarith.remui %b, %c : i64
 
-    // SIMD vector element-wise division remainder.
     %f = puarith.remui %g, %h : vector<4xi32>
 
-    // Tensor element-wise integer division remainder.
     %x = puarith.remui %y, %z : tensor<4x?xi8>
     ```
   }];
 
   let extraClassDeclaration = [{
-    /// Interface method for ConditionallySpeculatable.
     Speculation::Speculatability getSpeculatability();
   }];
 
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// RemSIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_RemSIOp : PuArith_IntBinaryOp<"remsi",
                                       [ConditionallySpeculatable]> {
@@ -727,28 +658,20 @@ def PuArith_RemSIOp : PuArith_IntBinaryOp<"remsi",
     Example:
 
     ```mlir
-    // Scalar signed integer division remainder.
     %a = puarith.remsi %b, %c : i64
 
-    // SIMD vector element-wise division remainder.
     %f = puarith.remsi %g, %h : vector<4xi32>
 
-    // Tensor element-wise integer division remainder.
     %x = puarith.remsi %y, %z : tensor<4x?xi8>
     ```
   }];
 
   let extraClassDeclaration = [{
-    /// Interface method for ConditionallySpeculatable.
     Speculation::Speculatability getSpeculatability();
   }];
 
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// AndIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_AndIOp : PuArith_TotalIntBinaryOp<"andi", [Commutative, Idempotent]> {
   let summary = "integer binary and";
@@ -761,23 +684,16 @@ def PuArith_AndIOp : PuArith_TotalIntBinaryOp<"andi", [Commutative, Idempotent]>
     Example:
 
     ```mlir
-    // Scalar integer bitwise and.
     %a = puarith.andi %b, %c : i64
 
-    // SIMD vector element-wise bitwise integer and.
     %f = puarith.andi %g, %h : vector<4xi32>
 
-    // Tensor element-wise bitwise integer and.
     %x = puarith.andi %y, %z : tensor<4x?xi8>
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// OrIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_OrIOp : PuArith_TotalIntBinaryOp<"ori", [Commutative, Idempotent]> {
   let summary = "integer binary or";
@@ -790,23 +706,16 @@ def PuArith_OrIOp : PuArith_TotalIntBinaryOp<"ori", [Commutative, Idempotent]> {
     Example:
 
     ```mlir
-    // Scalar integer bitwise or.
     %a = puarith.ori %b, %c : i64
 
-    // SIMD vector element-wise bitwise integer or.
     %f = puarith.ori %g, %h : vector<4xi32>
 
-    // Tensor element-wise bitwise integer or.
     %x = puarith.ori %y, %z : tensor<4x?xi8>
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// XOrIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_XOrIOp : PuArith_TotalIntBinaryOp<"xori", [Commutative]> {
   let summary = "integer binary xor";
@@ -819,23 +728,16 @@ def PuArith_XOrIOp : PuArith_TotalIntBinaryOp<"xori", [Commutative]> {
     Example:
 
     ```mlir
-    // Scalar integer bitwise xor.
     %a = puarith.xori %b, %c : i64
 
-    // SIMD vector element-wise bitwise integer xor.
     %f = puarith.xori %g, %h : vector<4xi32>
 
-    // Tensor element-wise bitwise integer xor.
     %x = puarith.xori %y, %z : tensor<4x?xi8>
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// ShLIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_ShLIOp : PuArith_IntBinaryOpWithOverflowFlags<"shli"> {
   let summary = "integer left-shift";
@@ -863,10 +765,6 @@ def PuArith_ShLIOp : PuArith_IntBinaryOpWithOverflowFlags<"shli"> {
   let hasFolder = 1;
 }
 
-//===----------------------------------------------------------------------===//
-// ShRUIOp
-//===----------------------------------------------------------------------===//
-
 def PuArith_ShRUIOp : PuArith_IntBinaryOpWithExactFlag<"shrui", [Pure]> {
   let summary = "unsigned integer right-shift";
   let description = [{
@@ -891,10 +789,6 @@ def PuArith_ShRUIOp : PuArith_IntBinaryOpWithExactFlag<"shrui", [Pure]> {
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// ShRSIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_ShRSIOp : PuArith_IntBinaryOpWithExactFlag<"shrsi", [Pure]> {
   let summary = "signed integer right-shift";
@@ -923,10 +817,6 @@ def PuArith_ShRSIOp : PuArith_IntBinaryOpWithExactFlag<"shrsi", [Pure]> {
   let hasFolder = 1;
 }
 
-//===----------------------------------------------------------------------===//
-// NegFOp
-//===----------------------------------------------------------------------===//
-
 def PuArith_NegFOp : PuArith_FloatUnaryOp<"negf"> {
   let summary = "floating point negation";
   let description = [{
@@ -938,22 +828,15 @@ def PuArith_NegFOp : PuArith_FloatUnaryOp<"negf"> {
     Example:
 
     ```mlir
-    // Scalar negation value.
     %a = puarith.negf %b : f64
 
-    // SIMD vector element-wise negation value.
     %f = puarith.negf %g : vector<4xf32>
 
-    // Tensor element-wise negation value.
     %x = puarith.negf %y : tensor<4x?xf8>
     ```
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// FlushDenormalsOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_FlushDenormalsOp : PuArith_FloatUnaryOp<"flush_denormals"> {
   let summary = "flush denormal floating-point values to zero";
@@ -977,22 +860,15 @@ def PuArith_FlushDenormalsOp : PuArith_FloatUnaryOp<"flush_denormals"> {
     Example:
 
     ```mlir
-    // Scalar denormal flushing.
     %a = puarith.flush_denormals %b : f32
 
-    // SIMD vector element-wise denormal flushing.
     %f = puarith.flush_denormals %g : vector<4xf32>
 
-    // Tensor element-wise denormal flushing.
     %x = puarith.flush_denormals %y : tensor<4x?xbf16>
     ```
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// AddFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_AddFOp : PuArith_FloatBinaryOpWithRoundingMode<"addf", [Commutative]> {
   let summary = "floating point addition operation";
@@ -1005,26 +881,18 @@ def PuArith_AddFOp : PuArith_FloatBinaryOpWithRoundingMode<"addf", [Commutative]
     Example:
 
     ```mlir
-    // Scalar addition.
     %a = puarith.addf %b, %c : f64
 
-    // SIMD vector addition, e.g. for Intel SSE.
     %f = puarith.addf %g, %h : vector<4xf32>
 
-    // Tensor addition.
     %x = puarith.addf %y, %z : tensor<4x?xbf16>
 
-    // Scalar addition with rounding mode.
     %a = puarith.addf %b, %c to_nearest_even : f64
     ```
   }];
   let hasCanonicalizer = 1;
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// SubFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_SubFOp : PuArith_FloatBinaryOpWithRoundingMode<"subf"> {
   let summary = "floating point subtraction operation";
@@ -1037,26 +905,18 @@ def PuArith_SubFOp : PuArith_FloatBinaryOpWithRoundingMode<"subf"> {
     Example:
 
     ```mlir
-    // Scalar subtraction.
     %a = puarith.subf %b, %c : f64
 
-    // SIMD vector subtraction, e.g. for Intel SSE.
     %f = puarith.subf %g, %h : vector<4xf32>
 
-    // Tensor subtraction.
     %x = puarith.subf %y, %z : tensor<4x?xbf16>
 
-    // Scalar subtraction with rounding mode.
     %a = puarith.subf %b, %c downward : f64
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// MaximumFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MaximumFOp : PuArith_FloatBinaryOp<"maximumf", [Commutative]> {
   let summary = "floating-point maximum operation";
@@ -1067,16 +927,11 @@ def PuArith_MaximumFOp : PuArith_FloatBinaryOp<"maximumf", [Commutative]> {
     Example:
 
     ```mlir
-    // Scalar floating-point maximum.
     %a = puarith.maximumf %b, %c : f64
     ```
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// MaxNumFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MaxNumFOp : PuArith_FloatBinaryOp<"maxnumf", [Commutative]> {
   let summary = "floating-point maximum operation";
@@ -1088,17 +943,11 @@ def PuArith_MaxNumFOp : PuArith_FloatBinaryOp<"maxnumf", [Commutative]> {
     Example:
 
     ```mlir
-    // Scalar floating-point maximum.
     %a = puarith.maxnumf %b, %c : f64
     ```
   }];
   let hasFolder = 1;
 }
-
-
-//===----------------------------------------------------------------------===//
-// MaxSIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MaxSIOp : PuArith_TotalIntBinaryOp<"maxsi",
     [Commutative]> {
@@ -1106,19 +955,11 @@ def PuArith_MaxSIOp : PuArith_TotalIntBinaryOp<"maxsi",
   let hasFolder = 1;
 }
 
-//===----------------------------------------------------------------------===//
-// MaxUIOp
-//===----------------------------------------------------------------------===//
-
 def PuArith_MaxUIOp : PuArith_TotalIntBinaryOp<"maxui",
     [Commutative]> {
   let summary = "unsigned integer maximum operation";
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// MinimumFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MinimumFOp : PuArith_FloatBinaryOp<"minimumf", [Commutative]> {
   let summary = "floating-point minimum operation";
@@ -1129,16 +970,11 @@ def PuArith_MinimumFOp : PuArith_FloatBinaryOp<"minimumf", [Commutative]> {
     Example:
 
     ```mlir
-    // Scalar floating-point minimum.
     %a = puarith.minimumf %b, %c : f64
     ```
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// MinNumFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MinNumFOp : PuArith_FloatBinaryOp<"minnumf", [Commutative]> {
   let summary = "floating-point minimum operation";
@@ -1150,16 +986,11 @@ def PuArith_MinNumFOp : PuArith_FloatBinaryOp<"minnumf", [Commutative]> {
     Example:
 
     ```mlir
-    // Scalar floating-point minimum.
     %a = puarith.minnumf %b, %c : f64
     ```
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// MinSIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MinSIOp : PuArith_TotalIntBinaryOp<"minsi",
     [Commutative]> {
@@ -1167,20 +998,11 @@ def PuArith_MinSIOp : PuArith_TotalIntBinaryOp<"minsi",
   let hasFolder = 1;
 }
 
-//===----------------------------------------------------------------------===//
-// MinUIOp
-//===----------------------------------------------------------------------===//
-
 def PuArith_MinUIOp : PuArith_TotalIntBinaryOp<"minui",
     [Commutative]> {
   let summary = "unsigned integer minimum operation";
   let hasFolder = 1;
 }
-
-
-//===----------------------------------------------------------------------===//
-// MulFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_MulFOp : PuArith_FloatBinaryOpWithRoundingMode<"mulf", [Commutative]> {
   let summary = "floating point multiplication operation";
@@ -1193,26 +1015,18 @@ def PuArith_MulFOp : PuArith_FloatBinaryOpWithRoundingMode<"mulf", [Commutative]
     Example:
 
     ```mlir
-    // Scalar multiplication.
     %a = puarith.mulf %b, %c : f64
 
-    // SIMD pointwise vector multiplication, e.g. for Intel SSE.
     %f = puarith.mulf %g, %h : vector<4xf32>
 
-    // Tensor pointwise multiplication.
     %x = puarith.mulf %y, %z : tensor<4x?xbf16>
 
-    // Scalar multiplication with rounding mode.
     %a = puarith.mulf %b, %c upward : f64
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// DivFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_DivFOp : PuArith_FloatBinaryOpWithRoundingMode<"divf"> {
   let summary = "floating point division operation";
@@ -1225,20 +1039,14 @@ def PuArith_DivFOp : PuArith_FloatBinaryOpWithRoundingMode<"divf"> {
     Example:
 
     ```mlir
-    // Scalar division.
     %a = puarith.divf %b, %c : f64
 
-    // Scalar division with rounding mode.
     %a = puarith.divf %b, %c toward_zero : f64
     ```
   }];
   let hasFolder = 1;
   let hasCanonicalizer = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// RemFOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_RemFOp : PuArith_FloatBinaryOp<"remf"> {
   let summary = "floating point division remainder operation";
@@ -1250,10 +1058,6 @@ def PuArith_RemFOp : PuArith_FloatBinaryOp<"remf"> {
   }];
   let hasFolder = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// ExtUIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_ExtUIOp :
     PuArith_IToICastOp<"extui", [DeclareOpInterfaceMethods<PuArithNonNegFlagInterface>]> {
@@ -1279,7 +1083,6 @@ def PuArith_ExtUIOp :
 
       %5 = puarith.extui %0 : vector<2 x i32> to vector<2 x i64>
 
-      // Zero extension with nneg flag.
       %6 = puarith.extui %3 nneg : i3 to i6
     ```
   }];
@@ -1292,10 +1095,6 @@ def PuArith_ExtUIOp :
   let hasFolder = 1;
   let hasVerifier = 1;
 }
-
-//===----------------------------------------------------------------------===//
-// ExtSIOp
-//===----------------------------------------------------------------------===//
 
 def PuArith_ExtSIOp : PuArith_IToICastOp<"extsi"> {
   let summary = "integer sign extension operation";
@@ -1324,10 +1123,6 @@ def PuArith_ExtSIOp : PuArith_IToICastOp<"extsi"> {
   let hasVerifier = 1;
 }
 
-//===----------------------------------------------------------------------===//
-// ExtFOp
-//===----------------------------------------------------------------------===//
-
 def PuArith_ExtFOp : PuArith_FToFCastOp<"extf", [DeclareOpInterfaceMethods<PuArithFastMathInterface>]> {
   let summary = "cast from floating-point to wider floating-point";
   let description = [{
@@ -1346,9 +1141,6 @@ def PuArith_ExtFOp : PuArith_FToFCastOp<"extf", [DeclareOpInterfaceMethods<PuAri
                           attr-dict `:` type($in) `to` type($out) }];
 }
 
-//===----------------------------------------------------------------------===//
-// Scaling ExtFOp
-//===----------------------------------------------------------------------===//
 def PuArith_ScalingExtFOp
     : PuArith_Op<
           "scaling_extf", [Pure, SameInputOutputTensorDims,
@@ -1360,11 +1152,6 @@ def PuArith_ScalingExtFOp
   let summary = "Upcasts input floats using provided scales values following "
                 "OCP MXFP Spec";
   let description = [{
-    This operation upcasts input floating-point values using provided scale
-    values. It expects both scales and the input operand to be of the same shape,
-    making the operation elementwise. Scales are usually calculated per block
-    following the OCP MXFP spec as described in https://arxiv.org/abs/2310.10537.
-
     If scales are calculated per block where blockSize != 1, then scales may
     require broadcasting to make this operation elementwise. For example, let's
     say the input is of shape `<dim1 x dim2 x ... dimN>`. Given blockSize != 1 and

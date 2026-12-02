@@ -780,14 +780,6 @@ public:
   }
 };
 
-// The launcher passes a bare pointer for every kernel argument, so the
-// descriptor of a memref entry argument only carries the statically known
-// layout of the pointer-derived memref (zero offset, natural strides). Keep
-// those components out of the exported signature. The base pointer must stay
-// even when the body ignores it, otherwise the remaining arguments would shift
-// out of the launcher's call order. Dynamic components (sizes of a pointer
-// argument) are not part of the launcher ABI either, but they cannot be
-// materialized as constants, so they are only dropped when unused.
 enum class EntryArgKind {
   Keep,
   Constant,
@@ -866,48 +858,6 @@ LogicalResult foldEntryConstants(ModuleOp module, const EntryConstants& constant
   return failure(result.wasInterrupted());
 }
 
-// The memref tuple expansion keeps descriptor components as function
-// arguments even when the body never reads them. Private outlined functions
-// are only called from this module, so drop their dead arguments together with
-// the matching call operands. Public entries keep their launcher ABI and are
-// handled by foldEntryConstants instead.
-LogicalResult eraseDeadArguments(ModuleOp module)
-{
-  struct Update
-  {
-    func::FuncOp func;
-    llvm::BitVector dead;
-  };
-  SmallVector<Update> updates;
-  module.walk([&](func::FuncOp func) {
-    if (func.isExternal() || func.isPublic()) return;
-    llvm::BitVector dead(func.getNumArguments());
-    for (auto [i, arg] : llvm::enumerate(func.getArguments()))
-      if (arg.use_empty()) dead.set(i);
-    if (dead.none()) return;
-    std::optional<SymbolTable::UseRange> uses = SymbolTable::getSymbolUses(func, module);
-    if (!uses) return;
-    for (SymbolTable::SymbolUse use : *uses)
-      if (!isa<func::CallOp>(use.getUser())) return;
-    updates.push_back({func, dead});
-  });
-
-  for (Update& update : updates) {
-    std::optional<SymbolTable::UseRange> uses = SymbolTable::getSymbolUses(update.func, module);
-    if (!uses) return update.func->emitError("lost the symbol uses of a private function");
-    for (SymbolTable::SymbolUse use : *uses) {
-      auto call = cast<func::CallOp>(use.getUser());
-      SmallVector<Value> operands;
-      for (auto [i, operand] : llvm::enumerate(call.getOperands()))
-        if (!update.dead.test(i)) operands.push_back(operand);
-      call.getOperandsMutable().assign(operands);
-    }
-    if (failed(update.func.eraseArguments(update.dead)))
-      return update.func->emitError("failed to erase dead arguments");
-  }
-  return success();
-}
-
 struct MemrefToPumemPass : public ::impl::MemrefToPumemBase<MemrefToPumemPass>
 {
   using MemrefToPumemBase::MemrefToPumemBase;
@@ -948,9 +898,7 @@ struct MemrefToPumemPass : public ::impl::MemrefToPumemBase<MemrefToPumemPass>
     populateReturnOpTypeConversionPattern(patterns, converter);
 
     if (failed(applyPartialConversion(module, target, std::move(patterns)))) return signalPassFailure();
-
     if (failed(foldEntryConstants(module, entryConstants))) signalPassFailure();
-    if (failed(eraseDeadArguments(module))) signalPassFailure();
   }
 };
 

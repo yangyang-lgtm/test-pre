@@ -9,7 +9,6 @@
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
 #include "privateuse/Dialect/Puc/IR/PucDialect.h"
 #include "privateuse/Transform/CollapseShape/Passes.h"
-#include "privateuse/Transform/HoistInvariantStaging/Passes.h"
 #include "privateuse/Transform/LinalgToRuntimeCall/Passes.h"
 #include "privateuse/Transform/LowerLinalgReduce/Passes.h"
 #include "privateuse/Transform/OutlineLinalgOps/Passes.h"
@@ -115,11 +114,6 @@ void init_triton_privateuse(py::module_& m)
   m.def(
     "add_pid_loop", [](PassManager& pm, int64_t numPids) { pm.addPass(triton::createPidLoopPass(numPids)); },
     py::arg("pm"), py::arg("num_pids")
-  );
-
-  m.def(
-    "add_hoist_invariant_staging", [](PassManager& pm) { pm.addPass(triton::createHoistInvariantStagingPass()); },
-    py::arg("pm")
   );
 
   m.def(

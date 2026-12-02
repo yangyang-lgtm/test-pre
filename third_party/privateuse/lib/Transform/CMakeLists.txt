@@ -1,5 +1,4 @@
 add_subdirectory(CollapseShape)
-add_subdirectory(HoistInvariantStaging)
 add_subdirectory(LinalgToRuntimeCall)
 add_subdirectory(LowerLinalgReduce)
 add_subdirectory(OutlineLinalgOps)
@@ -10,33 +9,3 @@ add_subdirectory(PucSimplifyAssign)
 add_subdirectory(PucVoidPtrArgs)
 add_subdirectory(SinkConstantCallArgs)
 add_subdirectory(SpecializeKernel)
-
-add_triton_library(PrivateUseTransforms
-  DEPENDS
-  CollapseShapeTransformPassIncGen
-  HoistInvariantStagingTransformPassIncGen
-  LinalgToRuntimeCallTransformPassIncGen
-  LowerLinalgReduceTransformPassIncGen
-  OutlineLinalgOpsTransformPassIncGen
-  PidLoopTransformPassIncGen
-  PucLaunchKernelTransformPassIncGen
-  PucLocalizeCarriedTransformPassIncGen
-  PucSimplifyAssignTransformPassIncGen
-  PucVoidPtrArgsTransformPassIncGen
-  SinkConstantCallArgsTransformPassIncGen
-  SpecializeKernelTransformPassIncGen
-
-  LINK_LIBS PUBLIC
-  CollapseShape
-  HoistInvariantStaging
-  LinalgToRuntimeCall
-  LowerLinalgReduce
-  OutlineLinalgOps
-  PidLoop
-  PucLaunchKernel
-  PucLocalizeCarried
-  PucSimplifyAssign
-  PucVoidPtrArgs
-  SinkConstantCallArgs
-  SpecializeKernel
-)

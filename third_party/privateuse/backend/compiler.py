@@ -135,6 +135,7 @@ class LoweringPipeline:
         module = self._transform(module)
         module = self._lower_to_pumem(module)
         cpp = self._emit_cpp(module)
+        print(cpp)
         _check_entry_symbol(cpp, kernel_name)
         return self._compile_object(cpp)
 
@@ -184,7 +185,6 @@ class LoweringPipeline:
         privateuse.add_arith_to_linalg(pm)
         privateuse.add_pid_loop(pm, self.num_pids)
         passes.common.add_licm(pm)
-        privateuse.add_hoist_invariant_staging(pm)
         passes.common.add_canonicalizer(pm)
         passes.common.add_cse(pm)
         pm.run(module, 'specialize_kernel')
