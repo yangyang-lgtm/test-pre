@@ -165,7 +165,6 @@ class PrivateUseBackend(BaseBackend):
         passes.common.add_canonicalizer(pm)
         pm.run(mod, 'make_puc')
         cpp = privateuse.translate_puc_to_cpp(mod, options.runtime_backend, options.num_pids)
-        print(cpp)
         return cpp
 
     @staticmethod
@@ -181,8 +180,9 @@ class PrivateUseBackend(BaseBackend):
             so_path = os.path.join(tmpdir, "kernel.so")
             Path(src_path).write_text(cpp)
             subprocess.check_call([
-                "g++", "-std=gnu++17", "-O2", "-fPIC", "-shared", f"-I{runtime_dir}", src_path,
-                os.path.join(runtime_dir, "cpu_backend_runtime.cpp"), "-o", so_path
+                "g++", "-std=gnu++17", "-O2", "-pthread", "-fPIC", "-shared", f"-I{runtime_dir}", src_path,
+                os.path.join(runtime_dir, "cpu_backend_runtime.cpp"),
+                os.path.join(runtime_dir, "cpu_backend_runtime_async.cpp"), "-o", so_path
             ])
             return Path(so_path).read_bytes()
 
