@@ -27,6 +27,12 @@ struct ToPucPass : public ::impl::ToPucBase<ToPucPass>
 
     TypeConverter typeConverter;
     typeConverter.addConversion([](Type type) -> std::optional<Type> { return type; });
+    typeConverter.addConversion([](pumem::PipeHandleType type) -> Type {
+      return puc::OpaqueType::get(type.getContext(), "pipe_handle_t*");
+    });
+    typeConverter.addConversion([](pumem::PipeMetaType type) -> Type {
+      return puc::OpaqueType::get(type.getContext(), "pipe_meta_t*");
+    });
 
     RewritePatternSet patterns(&getContext());
     triton::populateFuncToPucPatterns(patterns, typeConverter);

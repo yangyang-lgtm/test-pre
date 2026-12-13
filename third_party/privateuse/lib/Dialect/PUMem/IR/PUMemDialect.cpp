@@ -184,6 +184,23 @@ LogicalResult mlir::pumem::CopyOp::verify()
   return success();
 }
 
+LogicalResult mlir::pumem::CopyAsyncOp::verify()
+{
+  if (getSizes().size() != getDstStrides().size() || getSizes().size() != getSrcStrides().size())
+    return emitOpError("sizes, dst_strides and src_strides must have the same length");
+  if (getDst().getType().getElemType() != getSrc().getType().getElemType())
+    return emitOpError("source and destination element types must match");
+  bool dstDram = getDst().getType().getSpace() == triton::kDramSpace;
+  bool srcDram = getSrc().getType().getSpace() == triton::kDramSpace;
+  if (dstDram == srcDram)
+    return emitOpError("src and dst must live in different memory spaces, the pipe only moves data between them");
+  StringRef dir    = getDir();
+  StringRef expect = dstDram ? "sram_to_dram" : "dram_to_sram";
+  if (dir != expect)
+    return emitOpError() << "dir \"" << dir << "\" does not match the operand spaces (expected \"" << expect << "\")";
+  return success();
+}
+
 LogicalResult mlir::pumem::TileGatherOp::verify()
 {
   auto source      = dyn_cast<MemRefType>(getSource().getType());

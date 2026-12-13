@@ -41,20 +41,26 @@ std::string calleeNameOf(Operation* op)
   return "scalar_" + op->getName().stripDialect().str();
 }
 
-LogicalResult
-replaceWithCallee(Operation* op, ValueRange operands, ConversionPatternRewriter& rewriter, StringRef callee)
+LogicalResult replaceWithCallee(
+  Operation* op, ValueRange operands, ConversionPatternRewriter& rewriter, const TypeConverter& typeConverter,
+  StringRef callee
+)
 {
+  SmallVector<Type> resultTypes;
+  if (failed(typeConverter.convertTypes(op->getResultTypes(), resultTypes))) return failure();
   rewriter.replaceOpWithNewOp<puc::CallOp>(
-    op, op->getResultTypes(), FlatSymbolRefAttr::get(op->getContext(), callee), ArrayAttr{}, operands
+    op, resultTypes, FlatSymbolRefAttr::get(op->getContext(), callee), ArrayAttr{}, operands
   );
   return success();
 }
 
-LogicalResult
-replaceWithCall(Operation* op, ValueRange operands, ConversionPatternRewriter& rewriter, StringRef suffix = {})
+LogicalResult replaceWithCall(
+  Operation* op, ValueRange operands, ConversionPatternRewriter& rewriter, const TypeConverter& typeConverter,
+  StringRef suffix = {}
+)
 {
   std::string callee = calleeNameOf(op) + suffix.str();
-  return replaceWithCallee(op, operands, rewriter, callee);
+  return replaceWithCallee(op, operands, rewriter, typeConverter, callee);
 }
 
 struct ConstantConversion : OpConversionPattern<puarith::ConstantOp>
@@ -79,7 +85,7 @@ template <typename OpT> struct IndexCastOpConversion : public OpConversionPatter
   LogicalResult
   matchAndRewrite(OpT op, typename OpT::Adaptor adaptor, ConversionPatternRewriter& rewriter) const override
   {
-    return replaceWithCallee(op, adaptor.getOperands(), rewriter, "/*index cast*/");
+    return replaceWithCallee(op, adaptor.getOperands(), rewriter, *this->getTypeConverter(), "/*index cast*/");
   }
 };
 
@@ -94,7 +100,9 @@ template <typename OpT> struct CastOpConversion : public OpConversionPattern<OpT
     std::string source      = typeSuffixName(op->getOperand(0).getType(), sourceUnsignedOf(mnemonic));
     std::string destination = typeSuffixName(op->getResult(0).getType(), destinationUnsignedOf(mnemonic));
     if (source.empty() || destination.empty()) return failure();
-    return replaceWithCall(op, adaptor.getOperands(), rewriter, "_" + source + "_" + destination);
+    return replaceWithCall(
+      op, adaptor.getOperands(), rewriter, *this->getTypeConverter(), "_" + source + "_" + destination
+    );
   }
 };
 
@@ -107,7 +115,7 @@ struct CmpIOpConversion : OpConversionPattern<puarith::CmpIOp>
   ) const override
   {
     std::string suffix = "_" + puarith::stringifyCmpIPredicate(op.getPredicate()).str();
-    return replaceWithCall(op, adaptor.getOperands(), rewriter, suffix);
+    return replaceWithCall(op, adaptor.getOperands(), rewriter, *getTypeConverter(), suffix);
   }
 };
 
@@ -120,7 +128,7 @@ struct CmpFOpConversion : OpConversionPattern<puarith::CmpFOp>
   ) const override
   {
     std::string suffix = "_" + puarith::stringifyCmpFPredicate(op.getPredicate()).str();
-    return replaceWithCall(op, adaptor.getOperands(), rewriter, suffix);
+    return replaceWithCall(op, adaptor.getOperands(), rewriter, *getTypeConverter(), suffix);
   }
 };
 
@@ -136,7 +144,7 @@ struct PlainCallConversion : public ConversionPattern
   {
     StringRef dialect = op->getName().getDialectNamespace();
     if (dialect != "puarith" && dialect != "pumath") return failure();
-    return replaceWithCall(op, operands, rewriter);
+    return replaceWithCall(op, operands, rewriter, *getTypeConverter());
   }
 };
 

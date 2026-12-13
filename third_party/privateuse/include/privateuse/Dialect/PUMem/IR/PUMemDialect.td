@@ -85,6 +85,32 @@ def PUMem_PtrType : PUMEM_Type<"Ptr", "ptr"> {
 def PUMem_Ptr : Type<CPred<"::llvm::isa<::mlir::pumem::PtrType>($_self)">,
                      "a pumem pointer", "::mlir::pumem::PtrType">;
 
+def PUMem_PipeHandleType : PUMEM_Type<"PipeHandle", "pipe_handle"> {
+  let summary = "A handle counting the copies in flight on one buffer slot";
+
+  let description = [{
+    Stands for the `pipe_handle_t` object of one slot of a rotating buffer.
+    Every copy issued into that slot and every fence that waits for it names
+    the same handle, which is what makes the fence slot-scoped rather than
+    per-transfer.
+  }];
+}
+
+def PUMem_PipeMetaType : PUMEM_Type<"PipeMeta", "pipe_meta"> {
+  let summary = "The bookkeeping the async worker writes back for one copy";
+
+  let description = [{
+    Stands for the `pipe_meta_t` object of one transfer. The worker thread
+    writes to it once the copy completes, so two copies that are in flight
+    together must never share one meta.
+  }];
+}
+
+def PUMem_PipeHandle : Type<CPred<"::llvm::isa<::mlir::pumem::PipeHandleType>($_self)">,
+                           "a pipe handle", "::mlir::pumem::PipeHandleType">;
+def PUMem_PipeMeta : Type<CPred<"::llvm::isa<::mlir::pumem::PipeMetaType>($_self)">,
+                         "a pipe meta", "::mlir::pumem::PipeMetaType">;
+
 def PUMem_GetPhysicalIdOp : PUMEM_Op<"get_physical_id", [Pure]> {
   let summary = "Get the id of the current physical thread";
 
@@ -229,6 +255,116 @@ def PUMem_CopyOp : PUMEM_Op<"copy", [AttrSizedOperandSegments]> {
     }]>
   ];
   let hasCustomAssemblyFormat = 1;
+  let hasVerifier = 1;
+}
+
+def PUMem_PipeHandleOp : PUMEM_Op<"pipe_handle"> {
+  let summary = "Declare the handle of one buffer slot";
+
+  let description = [{
+    Declares one `pipe_handle_t`. The handle outlives the copies issued on it,
+    so the op must sit outside every loop that issues them.
+
+    Example: %h = pumem.pipe_handle : !pumem.pipe_handle
+  }];
+  let results = (outs PUMem_PipeHandle:$handle);
+  let assemblyFormat = "attr-dict `:` qualified(type($handle))";
+}
+
+def PUMem_PipeMetaOp : PUMEM_Op<"pipe_meta"> {
+  let summary = "Declare the bookkeeping object of one transfer";
+
+  let description = [{
+    Declares one `pipe_meta_t`. One meta per transfer site and slot: the
+    worker thread writes `done` into it when the copy completes, so a meta
+    shared by two copies that overlap would race.
+
+    Example: %meta = pumem.pipe_meta : !pumem.pipe_meta
+  }];
+  let results = (outs PUMem_PipeMeta:$meta);
+  let assemblyFormat = "attr-dict `:` qualified(type($meta))";
+}
+
+def PUMem_WaitOp : PUMEM_Op<"wait"> {
+  let summary = "Block until every copy in flight on a handle completes";
+
+  let description = [{
+    Waits for the copies issued on `handle`, loads and stores alike, which is
+    what lets a store issued in one iteration overlap the compute of the next.
+
+    Example: pumem.wait %h : !pumem.pipe_handle
+  }];
+  let arguments = (ins PUMem_PipeHandle:$handle);
+  let assemblyFormat = "$handle attr-dict `:` qualified(type($handle))";
+}
+
+def PUMem_TileCopyAsyncOp : PUMEM_Op<"tile_copy_async"> {
+  let summary = "Enqueue a non-blocking copy between two buffers";
+
+  let description = [{
+    Buffer-level form of `pumem.copy_async`: `-privateuse-memref-to-pumem`
+    replaces it with the target-level op, which decomposes both buffers into
+    their scalar tuples. The handle and the meta are already resolved, so the
+    copy is bound to one slot of one rotating buffer.
+
+    Example:
+      pumem.tile_copy_async %dram, %slot on handle %h, meta %meta
+        : memref<?xf32> to memref<256xf32, 128>, !pumem.pipe_handle, !pumem.pipe_meta
+  }];
+  let arguments = (ins Arg<AnyMemRef, "source buffer", [MemRead]>:$src,
+                       Arg<AnyMemRef, "destination buffer", [MemWrite]>:$dst,
+                       PUMem_PipeHandle:$handle,
+                       PUMem_PipeMeta:$meta);
+  let assemblyFormat = [{
+    $src `,` $dst `on` `handle` $handle `,` `meta` $meta attr-dict `:`
+    type($src) `to` type($dst) `,` qualified(type($handle)) `,` qualified(type($meta))
+  }];
+}
+
+def PUMem_CopyAsyncOp : PUMEM_Op<"copy_async", [AttrSizedOperandSegments]> {
+  let summary = "Enqueue a non-blocking strided copy on a handle";
+
+  let description = [{
+    Target-level form of `pumem.tile_copy_async`: the same operands as
+    `pumem.copy`, plus the `handle` the copy is issued on and the `meta` the
+    worker writes back to. The `dir` attribute records the copy direction
+    relative to the memory spaces and must cross the DRAM/SRAM boundary, since
+    that is all the pipe moves.
+
+    Example:
+      pumem.copy_async %dst, %src, sizes = (%n), dst_strides = (%c1),
+                       src_strides = (%c1), byte_size %c4, handle %h, meta %meta
+                       {dir = "dram_to_sram"}
+                       : !pumem.ptr<f32, 128>, !pumem.ptr<f32, 0>
+  }];
+  let arguments = (ins Arg<PUMem_Ptr, "destination buffer", [MemWrite]>:$dst,
+                       Arg<PUMem_Ptr, "source buffer", [MemRead]>:$src,
+                       Variadic<Index>:$sizes,
+                       Variadic<Index>:$dst_strides,
+                       Variadic<Index>:$src_strides,
+                       Index:$byte_size,
+                       PUMem_PipeHandle:$handle,
+                       PUMem_PipeMeta:$meta,
+                       StrAttr:$dir);
+  let builders = [
+    OpBuilder<(ins "Value":$dst, "Value":$src, "ValueRange":$sizes,
+                   "ValueRange":$dstStrides, "ValueRange":$srcStrides, "Value":$byteSize,
+                   "Value":$handle, "Value":$meta),
+    [{
+      auto dstDram = ::mlir::cast<::mlir::pumem::PtrType>(dst.getType()).getSpace() == ::mlir::triton::kDramSpace;
+      auto srcDram = ::mlir::cast<::mlir::pumem::PtrType>(src.getType()).getSpace() == ::mlir::triton::kDramSpace;
+      const char* dir =
+        dstDram ? (srcDram ? "dram_to_dram" : "sram_to_dram") : (srcDram ? "dram_to_sram" : "sram_to_sram");
+      build($_builder, $_state, dst, src, sizes, dstStrides, srcStrides, byteSize, handle, meta, dir);
+    }]>
+  ];
+  let assemblyFormat = [{
+    $dst `,` $src `,` `sizes` `=` `(` $sizes `)` `,` `dst_strides` `=` `(` $dst_strides `)` `,`
+    `src_strides` `=` `(` $src_strides `)` `,` `byte_size` $byte_size `,`
+    `handle` $handle `,` `meta` $meta attr-dict `:`
+    qualified(type($dst)) `,` qualified(type($src)) `,`
+    qualified(type($handle)) `,` qualified(type($meta))
+  }];
   let hasVerifier = 1;
 }
 

@@ -2,6 +2,7 @@
 #define PUC_DIALECT_TD
 
 include "mlir/IR/OpBase.td"
+include "mlir/IR/AttrTypeBase.td"
 include "mlir/IR/BuiltinAttributeInterfaces.td"
 include "mlir/IR/SymbolInterfaces.td"
 include "mlir/Interfaces/CallInterfaces.td"
@@ -26,11 +27,36 @@ def Puc_Dialect : Dialect {
   }];
 
   let hasConstantMaterializer = 1;
+
+  let useDefaultTypePrinterParser = 1;
 }
 
 class Puc_Op<string mnemonic, list<Trait> traits = []> :
     Op<Puc_Dialect, mnemonic, traits> {
 }
+
+class Puc_Type<string name, string typeMnemonic, list<Trait> traits = []> :
+    TypeDef<Puc_Dialect, name, traits> {
+  let mnemonic = typeMnemonic;
+}
+
+def Puc_OpaqueType : Puc_Type<"Opaque", "opaque"> {
+  let summary = "A C type the emitter prints verbatim";
+
+  let description = [{
+    Names a C type the emitter has no dialect-level knowledge of. It is what
+    the payload dialects hand over when a value only makes sense to the
+    runtime, so the emitter prints the spelling as it is.
+
+    Example: !puc.opaque<"pipe_handle_t*">
+  }];
+
+  let parameters = (ins StringRefParameter<"the C type spelling">:$name);
+  let assemblyFormat = "`<` $name `>`";
+}
+
+def Puc_Opaque : Type<CPred<"::llvm::isa<::mlir::puc::OpaqueType>($_self)">,
+                      "an opaque C type", "::mlir::puc::OpaqueType">;
 
 def Puc_AnyPumemPtr : TypeConstraint<CPred<"::llvm::isa<::mlir::pumem::PtrType>($_self)">, "PUM pointer">;
 
@@ -386,6 +412,29 @@ def Puc_AssignOp : Puc_Op<"assign", [MemoryEffects<[MemWrite]>]> {
   }];
   let arguments = (ins AnyType:$var, AnyType:$value);
   let assemblyFormat = "$var `,` $value attr-dict `:` type($var) `,` type($value)";
+}
+
+def Puc_AddressOfOp : Puc_Op<"addressof", [Pure]> {
+  let summary = "Yield the address of a local object";
+
+  let description = [{
+    Takes the address of `object`, a value declared by `puc.local`, and yields a
+    pointer to it. The emitter prints
+
+      <pointer type> <name> = &<object>;
+
+    Both types are opaque C types, so the emitter prints the spelling as it is
+    and never has to know what the object is used for.
+
+    Example:
+    ```mlir
+    %h = puc.local : !puc.opaque<"pipe_handle_t">
+    %hp = puc.addressof %h : !puc.opaque<"pipe_handle_t"> -> !puc.opaque<"pipe_handle_t*">
+    ```
+  }];
+  let arguments = (ins AnyType:$object);
+  let results = (outs Puc_Opaque:$result);
+  let assemblyFormat = "$object attr-dict `:` qualified(type($object)) `->` qualified(type($result))";
 }
 
 #endif

@@ -9,11 +9,11 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/IR/BuiltinOps.h"
-#include "mlir/IR/Matchers.h"
 #include "mlir/IR/SymbolTable.h"
 #include "mlir/Interfaces/DataLayoutInterfaces.h"
 #include "mlir/Transforms/DialectConversion.h"
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
+#include "privateuse/Dialect/PuArith/IR/PuArithDialect.h"
 #include "privateuse/Utils/Constants.h"
 #include "triton/Dialect/Triton/IR/Dialect.h"
 
@@ -357,6 +357,51 @@ public:
     CopyOp::create(
       rewriter, loc, targetPtr, sourcePtr, source.sizes, target.strides, source.strides,
       constantIndex(rewriter, loc, *elementBytes)
+    );
+    rewriter.eraseOp(op);
+    return success();
+  }
+};
+
+template <typename OpT> class SelectOpLowering : public OpConversionPattern<OpT>
+{
+public:
+  using OpConversionPattern<OpT>::OpConversionPattern;
+  using OneToNOpAdaptor = typename OpConversionPattern<OpT>::OneToNOpAdaptor;
+
+  LogicalResult matchAndRewrite(OpT op, OneToNOpAdaptor adaptor, ConversionPatternRewriter& rewriter) const override
+  {
+    Value condition = adaptor.getCondition().front();
+    SmallVector<Value> selected;
+    for (auto [trueValue, falseValue] : llvm::zip_equal(adaptor.getTrueValue(), adaptor.getFalseValue()))
+      selected.push_back(OpT::create(rewriter, op.getLoc(), condition, trueValue, falseValue));
+    rewriter.replaceOpWithMultiple(op, {selected});
+    return success();
+  }
+};
+
+class TileCopyAsyncOpLowering : public OpConversionPattern<TileCopyAsyncOp>
+{
+public:
+  using OpConversionPattern::OpConversionPattern;
+
+  LogicalResult matchAndRewrite(
+    TileCopyAsyncOp op, OneToNOpAdaptor adaptor, ConversionPatternRewriter& rewriter
+  ) const override
+  {
+    Location loc       = op.getLoc();
+    auto sourceType    = cast<MemRefType>(op.getSrc().getType());
+    auto targetType    = cast<MemRefType>(op.getDst().getType());
+    MemRefParts source = unpackMemRef(adaptor.getSrc(), sourceType);
+    MemRefParts target = unpackMemRef(adaptor.getDst(), targetType);
+
+    FailureOr<int64_t> elementBytes = getElementByteSize(sourceType.getElementType(), op);
+    if (failed(elementBytes)) return op.emitError("cannot determine the byte size of the element type");
+
+    CopyAsyncOp::create(
+      rewriter, loc, materializeElementPtr(rewriter, loc, target, {}), materializeElementPtr(rewriter, loc, source, {}),
+      source.sizes, target.strides, source.strides, constantIndex(rewriter, loc, *elementBytes),
+      adaptor.getHandle().front(), adaptor.getMeta().front()
     );
     rewriter.eraseOp(op);
     return success();
@@ -879,6 +924,8 @@ struct MemrefToPumemPass : public ::impl::MemrefToPumemBase<MemrefToPumemPass>
     patterns.add<LoadOpLowering>(converter, &getContext());
     patterns.add<StoreOpLowering>(converter, &getContext());
     patterns.add<CopyOpLowering>(converter, &getContext());
+    patterns.add<SelectOpLowering<arith::SelectOp>, SelectOpLowering<puarith::SelectOp>>(converter, &getContext());
+    patterns.add<TileCopyAsyncOpLowering>(converter, &getContext());
     patterns.add<TileGatherOpLowering>(converter, &getContext());
     patterns.add<TileScatterOpLowering>(converter, &getContext());
     patterns.add<RuntimeCallOpLowering>(converter, &getContext());

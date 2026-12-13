@@ -10,6 +10,8 @@
 #include <type_traits>
 #include <utility>
 
+#include "cpu_backend_runtime_async.h"
+
 #define DRAM
 #define SRAM
 #define GLOBAL

@@ -19,6 +19,9 @@
 #define GET_DIALECT_DEFS
 #include "privateuse/Dialect/Puc/IR/PucDialect.cpp.inc"
 
+#define GET_TYPEDEF_CLASSES
+#include "privateuse/Dialect/Puc/IR/PucTypes.cpp.inc"
+
 #define GET_OP_CLASSES
 #include "privateuse/Dialect/Puc/IR/PucOps.cpp.inc"
 
@@ -27,6 +30,10 @@ using namespace mlir::puc;
 
 void mlir::puc::PucDialect::initialize()
 {
+  addTypes<
+#define GET_TYPEDEF_LIST
+#include "privateuse/Dialect/Puc/IR/PucTypes.cpp.inc"
+    >();
   addOperations<
 #define GET_OP_LIST
 #include "privateuse/Dialect/Puc/IR/PucOps.cpp.inc"

@@ -16,6 +16,7 @@ add_triton_library(PrivateUseMemrefToPumem
   MLIRSupport
   MLIRTransforms
   PUMemIR
+  PuArithIR
   PrivateUseUtils
   TritonIR
 )

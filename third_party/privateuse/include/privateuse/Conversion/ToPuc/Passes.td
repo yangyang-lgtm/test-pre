@@ -21,7 +21,14 @@ def ToPuc : Pass<"privateuse-to-puc", "mlir::ModuleOp"> {
     Lowered to runtime calls: pumem.get_physical_id (@get_physical_id),
     pumem.alloc (@alloc), pumem.dealloc (@dealloc), pumem.copy (@copy),
     pumem.gather (@gather), pumem.scatter (@scatter) and
-    pumem.runtime_call (its own callee and template arguments). The
+    pumem.runtime_call (its own callee and template arguments). The async
+    pipe ops follow the same shape: pumem.copy_async becomes
+    @copy_<dir>_async with the rank as its template argument and the handle,
+    the meta and the element size in front of the three index groups, and
+    pumem.wait becomes @pipe_wait. pumem.pipe_handle / pumem.pipe_meta become
+    a puc.local declaration of the C++ object plus a puc.addressof yielding
+    `!puc.opaque<"pipe_handle_t*">` / `!puc.opaque<"pipe_meta_t*">`, so
+    neither the ops nor their types reach puc. The
     puarith / pumath value ops go through one table-driven pattern and become
     `scalar_<mnemonic>` calls, with `_<src>_<dst>` appended for casts and
     `_<predicate>` for comparisons. Scalar index casts keep the sentinel

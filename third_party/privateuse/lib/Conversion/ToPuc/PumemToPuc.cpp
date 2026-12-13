@@ -154,6 +154,74 @@ struct CopyOpConversion : OpConversionPattern<pumem::CopyOp>
   }
 };
 
+struct CopyAsyncOpConversion : OpConversionPattern<pumem::CopyAsyncOp>
+{
+  using OpConversionPattern<pumem::CopyAsyncOp>::OpConversionPattern;
+
+  LogicalResult matchAndRewrite(
+    pumem::CopyAsyncOp op, pumem::CopyAsyncOp::Adaptor adaptor, ConversionPatternRewriter& rewriter
+  ) const override
+  {
+    SmallVector<Value> operands = {
+      adaptor.getDst(), adaptor.getSrc(), adaptor.getHandle(), adaptor.getMeta(), adaptor.getByteSize()
+    };
+    operands.append(adaptor.getSizes().begin(), adaptor.getSizes().end());
+    operands.append(adaptor.getDstStrides().begin(), adaptor.getDstStrides().end());
+    operands.append(adaptor.getSrcStrides().begin(), adaptor.getSrcStrides().end());
+    std::string rank   = std::to_string(adaptor.getSizes().size());
+    std::string callee = "copy_" + op.getDir().str() + "_async";
+    rewriter.replaceOp(op, createRuntimeCall(rewriter, op.getLoc(), {}, callee, operands, {rank}));
+    return success();
+  }
+};
+
+struct WaitOpConversion : OpConversionPattern<pumem::WaitOp>
+{
+  using OpConversionPattern<pumem::WaitOp>::OpConversionPattern;
+
+  LogicalResult
+  matchAndRewrite(pumem::WaitOp op, pumem::WaitOp::Adaptor adaptor, ConversionPatternRewriter& rewriter) const override
+  {
+    rewriter.replaceOp(op, createRuntimeCall(rewriter, op.getLoc(), {}, "pipe_wait", {adaptor.getHandle()}));
+    return success();
+  }
+};
+
+Value declarePipeObject(ConversionPatternRewriter& rewriter, Location loc, StringRef objectType, StringRef pointerType)
+{
+  auto object  = puc::LocalOp::create(rewriter, loc, puc::OpaqueType::get(rewriter.getContext(), objectType), Value());
+  auto address = puc::AddressOfOp::create(
+    rewriter, loc, puc::OpaqueType::get(rewriter.getContext(), pointerType), object.getResult()
+  );
+  return address.getResult();
+}
+
+struct PipeHandleOpConversion : OpConversionPattern<pumem::PipeHandleOp>
+{
+  using OpConversionPattern<pumem::PipeHandleOp>::OpConversionPattern;
+
+  LogicalResult matchAndRewrite(
+    pumem::PipeHandleOp op, pumem::PipeHandleOp::Adaptor adaptor, ConversionPatternRewriter& rewriter
+  ) const override
+  {
+    rewriter.replaceOp(op, declarePipeObject(rewriter, op.getLoc(), "pipe_handle_t", "pipe_handle_t*"));
+    return success();
+  }
+};
+
+struct PipeMetaOpConversion : OpConversionPattern<pumem::PipeMetaOp>
+{
+  using OpConversionPattern<pumem::PipeMetaOp>::OpConversionPattern;
+
+  LogicalResult matchAndRewrite(
+    pumem::PipeMetaOp op, pumem::PipeMetaOp::Adaptor adaptor, ConversionPatternRewriter& rewriter
+  ) const override
+  {
+    rewriter.replaceOp(op, declarePipeObject(rewriter, op.getLoc(), "pipe_meta_t", "pipe_meta_t*"));
+    return success();
+  }
+};
+
 struct GatherOpConversion : OpConversionPattern<pumem::GatherOp>
 {
   using OpConversionPattern<pumem::GatherOp>::OpConversionPattern;
@@ -304,6 +372,10 @@ void mlir::triton::populatePumemToPucPatterns(RewritePatternSet& patterns, TypeC
     LoadOpConversion,
     StoreOpConversion,
     CopyOpConversion,
+    CopyAsyncOpConversion,
+    WaitOpConversion,
+    PipeHandleOpConversion,
+    PipeMetaOpConversion,
     GatherOpConversion,
     ScatterOpConversion,
     RuntimeCallOpConversion,

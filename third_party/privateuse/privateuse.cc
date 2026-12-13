@@ -2,10 +2,12 @@
 #include "privateuse/Conversion/ArithToLinalg/Passes.h"
 #include "privateuse/Conversion/Bufferize/Passes.h"
 #include "privateuse/Conversion/MemrefToPumem/Passes.h"
+#include "privateuse/Conversion/SlotAddressing/Passes.h"
 #include "privateuse/Conversion/ToPuc/Passes.h"
 #include "privateuse/Conversion/MathToPumath/MathToPumath.h"
 #include "privateuse/Conversion/ArithToPuarith/ArithToPuarith.h"
 #include "privateuse/Conversion/ScfToPumem/ScfToPumem.h"
+#include "privateuse/Dialect/Pipeline/IR/PipelineDialect.h"
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
 #include "privateuse/Dialect/Puc/IR/PucDialect.h"
 #include "privateuse/Transform/CollapseShape/Passes.h"
@@ -13,6 +15,7 @@
 #include "privateuse/Transform/LowerLinalgReduce/Passes.h"
 #include "privateuse/Transform/OutlineLinalgOps/Passes.h"
 #include "privateuse/Transform/PidLoop/Passes.h"
+#include "privateuse/Transform/Pipeline/Passes.h"
 #include "privateuse/Transform/PucLaunchKernel/Passes.h"
 #include "privateuse/Transform/PucLocalizeCarried/PucLocalizeCarried.h"
 #include "privateuse/Transform/PucSimplifyAssign/PucSimplifyAssign.h"
@@ -70,6 +73,7 @@ void init_triton_privateuse(py::module_& m)
     // clang-format off
     registry.insert<
         mlir::pumem::PUMemDialect,
+        mlir::pipeline::PipelineDialect,
         mlir::puc::PucDialect,
         mlir::triton::TritonDialect,
         mlir::func::FuncDialect,
@@ -171,6 +175,30 @@ void init_triton_privateuse(py::module_& m)
   m.def("add_lower_affine", [](PassManager& pm) { pm.addPass(mlir::createLowerAffinePass()); }, py::arg("pm"));
 
   m.def("add_memref_to_pumem", [](PassManager& pm) { pm.addPass(triton::createMemrefToPumemPass()); }, py::arg("pm"));
+
+  m.def(
+    "add_mark_pipeline",
+    [](PassManager& pm, int64_t depth, int64_t distance) {
+      pm.addPass(triton::createMarkPipelinePass(depth, distance));
+    },
+    py::arg("pm"), py::arg("depth") = 2, py::arg("distance") = 0
+  );
+
+  m.def(
+    "add_expand_pipeline", [](PassManager& pm) { pm.addPass(triton::createExpandPipelinePass()); }, py::arg("pm")
+  );
+
+  m.def("add_verify_fences", [](PassManager& pm) { pm.addPass(triton::createVerifyFencesPass()); }, py::arg("pm"));
+
+  m.def(
+    "add_lower_slot_addressing", [](PassManager& pm) { pm.addPass(triton::createLowerSlotAddressingPass()); },
+    py::arg("pm")
+  );
+
+  m.def(
+    "add_lower_pipeline_to_pumem", [](PassManager& pm) { pm.addPass(triton::createLowerPipelineToPumemPass()); },
+    py::arg("pm")
+  );
 
   m.def(
     "add_puc_launch",

@@ -41,6 +41,7 @@ std::string typeString(Type type)
       return home + typeString(p.getElemType()) + "*";
     })
     .Case<pumem::VoidType>([](pumem::VoidType) { return "void"; })
+    .Case<puc::OpaqueType>([](puc::OpaqueType t) { return t.getName().str(); })
     .Case<IndexType>([](IndexType) { return "int64_t"; })
     .Case<IntegerType>([](IntegerType it) -> std::string {
       switch (it.getWidth()) {
@@ -222,6 +223,11 @@ private:
       })
       .Case<puc::LaunchOp>([&](puc::LaunchOp op) { return emitLaunch(op); })
       .Case<puc::CallOp>([&](puc::CallOp op) { return emitCall(op); })
+      .Case<puc::AddressOfOp>([&](puc::AddressOfOp op) {
+        os << typeString(op.getResult().getType()) << ' ' << valueName(op.getResult()) << " = &"
+           << valueName(op.getObject()) << ";\n";
+        return success();
+      })
       .Case<puc::ForOp>([&](puc::ForOp op) { return emitFor(op); })
       .Case<puc::IfOp>([&](puc::IfOp op) { return emitIf(op); })
       .Case<puc::YieldOp>([](puc::YieldOp op) {

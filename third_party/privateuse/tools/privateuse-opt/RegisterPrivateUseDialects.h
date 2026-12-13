@@ -42,8 +42,10 @@
 #include "privateuse/Conversion/Bufferize/Passes.h"
 #include "privateuse/Conversion/MathToPumath/Passes.h"
 #include "privateuse/Conversion/MemrefToPumem/Passes.h"
+#include "privateuse/Conversion/SlotAddressing/Passes.h"
 #include "privateuse/Conversion/ScfToPumem/Passes.h"
 #include "privateuse/Conversion/ToPuc/Passes.h"
+#include "privateuse/Dialect/Pipeline/IR/PipelineDialect.h"
 #include "privateuse/Dialect/PuArith/IR/PuArithDialect.h"
 #include "privateuse/Dialect/PuMath/IR/PuMathDialect.h"
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
@@ -52,6 +54,7 @@
 #include "privateuse/Transform/LowerLinalgReduce/Passes.h"
 #include "privateuse/Transform/OutlineLinalgOps/Passes.h"
 #include "privateuse/Transform/PidLoop/Passes.h"
+#include "privateuse/Transform/Pipeline/Passes.h"
 #include "privateuse/Transform/PucLaunchKernel/Passes.h"
 #include "privateuse/Transform/PucLocalizeCarried/Passes.h"
 #include "privateuse/Transform/PucSimplifyAssign/Passes.h"
@@ -88,12 +91,14 @@ inline void registerPrivateUseDialects(mlir::DialectRegistry& registry)
   mlir::triton::registerBufferizePasses();
   mlir::triton::registerMathToPumathPass();
   mlir::triton::registerMemrefToPumemPasses();
+  mlir::triton::registerSlotAddressingPasses();
   mlir::triton::registerScfToPumemPass();
   mlir::triton::registerToPucPasses();
   mlir::triton::registerLinalgToRuntimeCallPasses();
   mlir::triton::registerLowerLinalgReducePasses();
   mlir::triton::registerOutlineLinalgOpsPasses();
   mlir::triton::registerPidLoopPasses();
+  mlir::triton::registerPipelinePasses();
   mlir::triton::registerPucLaunchKernelPasses();
   mlir::triton::registerPucLocalizeCarriedPass();
   mlir::triton::registerPucSimplifyAssignPass();
@@ -102,6 +107,7 @@ inline void registerPrivateUseDialects(mlir::DialectRegistry& registry)
   // clang-format off
   registry.insert<
       mlir::pumem::PUMemDialect,
+      mlir::pipeline::PipelineDialect,
       mlir::puarith::PuArithDialect,
       mlir::pumath::PuMathDialect,
       mlir::puc::PucDialect,

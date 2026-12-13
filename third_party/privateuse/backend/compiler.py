@@ -74,7 +74,6 @@ class PrivateUseBackend(BaseBackend):
 
     def load_dialects(self, ctx):
         privateuse.load_dialects(ctx)
-        return
 
     @staticmethod
     def make_ttir(mod, metadata, options):
@@ -121,6 +120,18 @@ class PrivateUseBackend(BaseBackend):
         return mod
 
     @staticmethod
+    def make_software_pipeline(mod, metadata, options):
+        pm = ir.pass_manager(mod.context)
+        pm.enable_debug()
+        privateuse.add_mark_pipeline(pm, options.num_stages)
+        privateuse.add_expand_pipeline(pm)
+        privateuse.add_verify_fences(pm)
+        privateuse.add_lower_slot_addressing(pm)
+        passes.common.add_canonicalizer(pm)
+        pm.run(mod, 'make_software_pipeline')
+        return mod
+
+    @staticmethod
     def make_transform(mod, metadata, options):
         pm = ir.pass_manager(mod.context)
         pm.enable_debug()
@@ -143,6 +154,7 @@ class PrivateUseBackend(BaseBackend):
         privateuse.add_expand_strided_metadata(pm)
         privateuse.add_memref_expand(pm)
         privateuse.add_lower_affine(pm)
+        privateuse.add_lower_pipeline_to_pumem(pm)
         privateuse.add_memref_to_pumem(pm)
         privateuse.add_sink_constant_call_args(pm)
         privateuse.add_arith_to_puarith(pm)
@@ -190,6 +202,7 @@ class PrivateUseBackend(BaseBackend):
         stages["ttir"] = lambda src, metadata: self.make_ttir(src, metadata, options)
         stages["privateuseir"] = lambda src, metadata: self.make_privateuse_ir(src, metadata, options)
         stages["bufferize"] = lambda src, metadata: self.make_bufferize(src, metadata, options)
+        stages["software_pipeline"] = lambda src, metadata: self.make_software_pipeline(src, metadata, options)
         stages["transform"] = lambda src, metadata: self.make_transform(src, metadata, options)
         stages["pumem"] = lambda src, metadata: self.make_pumem(src, metadata, options)
         stages["puc"] = lambda src, metadata: self.make_puc(src, metadata, options)

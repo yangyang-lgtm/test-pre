@@ -130,13 +130,17 @@ PipeChannel& pipe_channel(pipe_copy_dir dir)
 
 int64_t pipe_max_handles()
 {
-  static const int64_t limit = env_positive_int("PIPE_MAX_HANDLES", 8);
+  static const int64_t limit = [] {
+    const char* text = std::getenv("PIPE_MAX_HANDLES");
+    if (text == nullptr || *text == '\0') return int64_t(0);
+    return env_positive_int("PIPE_MAX_HANDLES", 0);
+  }();
   return limit;
 }
 
 void pipe_handle_acquire()
 {
-  if (++g_live_handles > pipe_max_handles()) {
+  if (++g_live_handles > pipe_max_handles() && pipe_max_handles() > 0) {
     std::fprintf(
       stderr, "[pipe] too many live handles: %lld, configured PIPE_MAX_HANDLES=%lld\n", (long long)g_live_handles,
       (long long)pipe_max_handles()
