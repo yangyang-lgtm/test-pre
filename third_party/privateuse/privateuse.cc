@@ -10,6 +10,7 @@
 #include "privateuse/Dialect/Pipeline/IR/PipelineDialect.h"
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
 #include "privateuse/Dialect/Puc/IR/PucDialect.h"
+#include "privateuse/Transform/CloseBufferLifetimes/Passes.h"
 #include "privateuse/Transform/CollapseShape/Passes.h"
 #include "privateuse/Transform/LinalgToRuntimeCall/Passes.h"
 #include "privateuse/Transform/LowerLinalgReduce/Passes.h"
@@ -142,6 +143,16 @@ void init_triton_privateuse(py::module_& m)
     "add_outline_linalg_ops",
     [](PassManager& pm, const std::string& attrValue) { pm.addPass(triton::createOutlineLinalgOpsPass(attrValue)); },
     py::arg("pm"), py::arg("attr_value") = ""
+  );
+
+  m.def(
+    "add_dedupe_outlined_funcs", [](PassManager& pm) { pm.addPass(triton::createDedupeOutlinedFuncsPass()); },
+    py::arg("pm")
+  );
+
+  m.def(
+    "add_close_buffer_lifetimes",
+    [](PassManager& pm) { pm.addPass(triton::createCloseBufferLifetimesPass()); }, py::arg("pm")
   );
 
   m.def(

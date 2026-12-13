@@ -50,6 +50,7 @@
 #include "privateuse/Dialect/PuMath/IR/PuMathDialect.h"
 #include "privateuse/Dialect/PUMem/IR/PUMemDialect.h"
 #include "privateuse/Dialect/Puc/IR/PucDialect.h"
+#include "privateuse/Transform/CloseBufferLifetimes/Passes.h"
 #include "privateuse/Transform/LinalgToRuntimeCall/Passes.h"
 #include "privateuse/Transform/LowerLinalgReduce/Passes.h"
 #include "privateuse/Transform/OutlineLinalgOps/Passes.h"
@@ -94,6 +95,7 @@ inline void registerPrivateUseDialects(mlir::DialectRegistry& registry)
   mlir::triton::registerSlotAddressingPasses();
   mlir::triton::registerScfToPumemPass();
   mlir::triton::registerToPucPasses();
+  mlir::triton::registerCloseBufferLifetimesPasses();
   mlir::triton::registerLinalgToRuntimeCallPasses();
   mlir::triton::registerLowerLinalgReducePasses();
   mlir::triton::registerOutlineLinalgOpsPasses();

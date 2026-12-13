@@ -11,6 +11,7 @@ namespace mlir {
 namespace triton {
 
 std::unique_ptr<OperationPass<ModuleOp>> createOutlineLinalgOpsPass(std::string outlinedAttrValue = "");
+std::unique_ptr<OperationPass<ModuleOp>> createDedupeOutlinedFuncsPass();
 
 #define GEN_PASS_REGISTRATION
 #include "privateuse/Transform/OutlineLinalgOps/Passes.h.inc"

@@ -1,4 +1,5 @@
 add_triton_library(OutlineLinalgOps
+  DedupeOutlinedFuncsPass.cpp
   OutlineLinalgOpsPass.cpp
 
   DEPENDS

@@ -135,8 +135,10 @@ class PrivateUseBackend(BaseBackend):
     def make_transform(mod, metadata, options):
         pm = ir.pass_manager(mod.context)
         pm.enable_debug()
+        privateuse.add_close_buffer_lifetimes(pm)
         privateuse.add_linalg_to_runtime_call(pm)
         privateuse.add_outline_linalg_ops(pm, options.outlined_attr)
+        privateuse.add_dedupe_outlined_funcs(pm)
         privateuse.add_lower_linalg_reduce(pm)
         privateuse.add_convert_linalg_to_loops(pm)
         passes.common.add_canonicalizer(pm)

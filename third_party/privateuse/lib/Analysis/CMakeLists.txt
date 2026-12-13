@@ -1,5 +1,6 @@
 add_triton_library(PrivateUseAnalysis
   AccessAnalysis.cpp
+  BufferLifetime.cpp
   ValueRange.cpp
 
   LINK_LIBS PUBLIC
@@ -11,8 +12,10 @@ add_triton_library(PrivateUseAnalysis
   MLIRLinalgDialect
   MLIRMemRefDialect
   MLIRSCFDialect
+  MLIRSideEffectInterfaces
   MLIRSupport
   MLIRViewLikeInterface
+  PipelineIR
   PrivateUseUtils
   PUMemIR
   TritonIR
