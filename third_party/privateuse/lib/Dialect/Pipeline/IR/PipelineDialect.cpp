@@ -55,14 +55,14 @@ static bool isUnitStep(Value step)
 FailureOr<TileIndex> mlir::pipeline::decomposeTileIndex(Value index)
 {
   if (auto constant = constantTileOffset(index); succeeded(constant)) return TileIndex{Value(), *constant};
- 
+
   Operation* add = index.getDefiningOp();
   if (add && isa<arith::AddIOp, puarith::AddIOp>(add)) {
     for (Value operand : {add->getOperand(0), add->getOperand(1)}) {
       auto offset = constantTileOffset(operand);
       if (failed(offset)) continue;
       Value other = operand == add->getOperand(0) ? add->getOperand(1) : add->getOperand(0);
-      auto inner = decomposeTileIndex(other);
+      auto inner  = decomposeTileIndex(other);
       if (failed(inner)) return failure();
       return TileIndex{inner->base, inner->offset + *offset};
     }
@@ -119,7 +119,10 @@ LogicalResult mlir::pipeline::SlotOp::verify()
   return verifyTileIndex(*this, getIndex());
 }
 
-LogicalResult mlir::pipeline::WaitOp::verify() { return verifyTileIndex(*this, getIndex()); }
+LogicalResult mlir::pipeline::WaitOp::verify()
+{
+  return verifyTileIndex(*this, getIndex());
+}
 
 LogicalResult mlir::pipeline::SlotsOp::verify()
 {
@@ -156,8 +159,7 @@ LogicalResult mlir::pipeline::SlotTransferOp::verify()
 LogicalResult mlir::pipeline::SoftwarePipelineOp::verify()
 {
   if (getBuffers().empty()) return emitOpError("expected at least one rotating buffer");
-  if (getInitArgs().size() != getNumResults())
-    return emitOpError("mismatch in number of init_args and results");
+  if (getInitArgs().size() != getNumResults()) return emitOpError("mismatch in number of init_args and results");
 
   for (Region* region : {&getFetch(), &getConsume()}) {
     if (!region->hasOneBlock()) return emitOpError("fetch and consume must each have exactly one block");

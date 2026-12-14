@@ -7,7 +7,6 @@
 #include <mutex>
 #include <utility>
 
-
 constexpr int64_t kPipeMaxRank = 4;
 
 int64_t pipe_max_handles();
@@ -25,20 +24,19 @@ struct pipe_handle_t
 
   pipe_handle_t() { pipe_handle_acquire(); }
   ~pipe_handle_t() { pipe_handle_release(); }
-  pipe_handle_t(const pipe_handle_t&) = delete;
+  pipe_handle_t(const pipe_handle_t&)            = delete;
   pipe_handle_t& operator=(const pipe_handle_t&) = delete;
 };
 
 struct pipe_meta_t
 {
   pipe_handle_t* handle = nullptr;
-  int64_t        seq    = 0;
-  int64_t        dir    = 0;
-  bool           done   = false;
+  int64_t seq           = 0;
+  int64_t dir           = 0;
+  bool done             = false;
 };
 
-enum class pipe_copy_dir : int
-{
+enum class pipe_copy_dir : int {
   dram_to_sram,
   sram_to_dram,
 };
@@ -78,8 +76,7 @@ void copy_sram_to_dram_async(
   detail::copy_box_async<Rank>(pipe_copy_dir::sram_to_dram, dst, src, handle, meta, elem_size, indices...);
 }
 
-template <typename Fn, typename... Args>
-void pipe_compute_async(Fn&& fn, Args&&... args)
+template <typename Fn, typename... Args> void pipe_compute_async(Fn&& fn, Args&&... args)
 {
   pipe_compute_dispatch([fn = std::forward<Fn>(fn), args...]() mutable { fn(args...); });
 }

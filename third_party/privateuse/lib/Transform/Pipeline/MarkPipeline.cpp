@@ -83,7 +83,8 @@ Touch touchOf(Operation* op, memref::AllocOp tile)
   return result;
 }
 
-struct Plan {
+struct Plan
+{
   SmallVector<Operation*> ops;
   SmallVector<memref::AllocOp> tiles;
   DenseSet<Operation*> transfers;
@@ -145,8 +146,8 @@ FailureOr<Plan> analyze(scf::ForOp forOp)
   for (Operation* op : plan.ops) {
     auto copy = dyn_cast<memref::CopyOp>(op);
     if (!copy) continue;
-    bool srcGlobal = isGlobal(cast<MemRefType>(copy.getSource().getType()));
-    bool dstGlobal = isGlobal(cast<MemRefType>(copy.getTarget().getType()));
+    bool srcGlobal          = isGlobal(cast<MemRefType>(copy.getSource().getType()));
+    bool dstGlobal          = isGlobal(cast<MemRefType>(copy.getTarget().getType()));
     memref::AllocOp srcTile = tileOf(copy.getSource());
     if (loads.contains(op)) {
       plan.transfers.insert(op);
@@ -206,7 +207,7 @@ FailureOr<Plan> analyze(scf::ForOp forOp)
     if (usesCarried) return failure();
   }
 
-  plan.drop = roots;
+  plan.drop    = roots;
   bool changed = true;
   while (changed) {
     changed = false;
@@ -268,8 +269,9 @@ LogicalResult rewrite(scf::ForOp forOp, const Plan& plan, int64_t depth, int64_t
     toIndex(forOp.getStep()), buffers, forOp.getInitArgs(), distanceAttr
   );
 
-  Type indexType    = b.getIndexType();
-  Block* fetchBlock = b.createBlock(&pipeline.getFetch(), pipeline.getFetch().end(), {indexType, indexType}, {loc, loc});
+  Type indexType = b.getIndexType();
+  Block* fetchBlock =
+    b.createBlock(&pipeline.getFetch(), pipeline.getFetch().end(), {indexType, indexType}, {loc, loc});
 
   SmallVector<Type> consumeTypes{indexType, indexType};
   SmallVector<Location> consumeLocs{loc, loc};
@@ -277,8 +279,7 @@ LogicalResult rewrite(scf::ForOp forOp, const Plan& plan, int64_t depth, int64_t
     consumeTypes.push_back(arg.getType());
     consumeLocs.push_back(loc);
   }
-  Block* consumeBlock =
-    b.createBlock(&pipeline.getConsume(), pipeline.getConsume().end(), consumeTypes, consumeLocs);
+  Block* consumeBlock = b.createBlock(&pipeline.getConsume(), pipeline.getConsume().end(), consumeTypes, consumeLocs);
 
   auto cloneInto = [&](Block* block, bool isFetch) {
     OpBuilder rb = OpBuilder::atBlockEnd(block);
@@ -351,7 +352,8 @@ public:
 
   void getDependentDialects(DialectRegistry& registry) const override
   {
-    registry.insert<PipelineDialect, arith::ArithDialect, linalg::LinalgDialect, memref::MemRefDialect, scf::SCFDialect>();
+    registry
+      .insert<PipelineDialect, arith::ArithDialect, linalg::LinalgDialect, memref::MemRefDialect, scf::SCFDialect>();
   }
 
   void runOnOperation() override
@@ -361,8 +363,7 @@ public:
     int64_t lead    = distance.getValue();
 
     if (lead != 0 && (lead < 1 || lead >= slots)) {
-      module.emitError("distance must be 0 for automatic or in [1, depth - 1], got ")
-        << lead << " for depth " << slots;
+      module.emitError("distance must be 0 for automatic or in [1, depth - 1], got ") << lead << " for depth " << slots;
       signalPassFailure();
       return;
     }

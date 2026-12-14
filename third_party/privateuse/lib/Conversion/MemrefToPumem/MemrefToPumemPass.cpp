@@ -385,9 +385,8 @@ class TileCopyAsyncOpLowering : public OpConversionPattern<TileCopyAsyncOp>
 public:
   using OpConversionPattern::OpConversionPattern;
 
-  LogicalResult matchAndRewrite(
-    TileCopyAsyncOp op, OneToNOpAdaptor adaptor, ConversionPatternRewriter& rewriter
-  ) const override
+  LogicalResult
+  matchAndRewrite(TileCopyAsyncOp op, OneToNOpAdaptor adaptor, ConversionPatternRewriter& rewriter) const override
   {
     Location loc       = op.getLoc();
     auto sourceType    = cast<MemRefType>(op.getSrc().getType());

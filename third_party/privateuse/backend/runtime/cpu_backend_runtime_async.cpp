@@ -26,7 +26,10 @@ int64_t env_positive_int(const char* name, int64_t fallback)
   return int64_t(value);
 }
 
-int64_t queue_depth_from_env(const char* name) { return env_positive_int(name, 64); }
+int64_t queue_depth_from_env(const char* name)
+{
+  return env_positive_int(name, 64);
+}
 
 class PipeChannel
 {
@@ -149,7 +152,10 @@ void pipe_handle_acquire()
   }
 }
 
-void pipe_handle_release() { --g_live_handles; }
+void pipe_handle_release()
+{
+  --g_live_handles;
+}
 
 void pipe_copy_enqueue(
   pipe_copy_dir dir, void* dst, const void* src, const int64_t* indices, int64_t rank, int64_t elem_size,

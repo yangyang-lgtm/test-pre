@@ -69,9 +69,12 @@ private:
     for (unsigned i = 0; i < func.getNumArguments(); ++i) {
       auto attr = func.getArgAttrOfType<StringAttr>(i, kNumGridAttr);
       if (!attr) continue;
-      if (attr.getValue() == kNumGridX) gridArgs[0] = i;
-      else if (attr.getValue() == kNumGridY) gridArgs[1] = i;
-      else if (attr.getValue() == kNumGridZ) gridArgs[2] = i;
+      if (attr.getValue() == kNumGridX)
+        gridArgs[0] = i;
+      else if (attr.getValue() == kNumGridY)
+        gridArgs[1] = i;
+      else if (attr.getValue() == kNumGridZ)
+        gridArgs[2] = i;
     }
     if (gridArgs[0] < 0) return success();
 
@@ -104,8 +107,8 @@ private:
     Value total = arith::MulIOp::create(builder, loc, plane, nz);
     Value step  = arith::ConstantIndexOp::create(builder, loc, threads);
 
-    Value tid = pumem::GetPhysicalIdOp::create(builder, loc, builder.getIndexType());
-    auto loop = scf::ForOp::create(builder, loc, tid, total, step);
+    Value tid       = pumem::GetPhysicalIdOp::create(builder, loc, builder.getIndexType());
+    auto loop       = scf::ForOp::create(builder, loc, tid, total, step);
     Block* loopBody = loop.getBody();
     OpBuilder bodyBuilder(loopBody, loopBody->begin());
     Value linear = loop.getInductionVar();

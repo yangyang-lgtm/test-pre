@@ -141,8 +141,8 @@ Interval rangeOfValue(const ExprPtr& offset, const SmallVector<AccessDim>& dims,
   for (const AccessDim& dim : dims) {
     total = addIntervals(total, rangeOfExpr(dim.start, bounds));
     Interval span;
-    span.hasLo = true;
-    span.hasHi = true;
+    span.hasLo                    = true;
+    span.hasHi                    = true;
     std::optional<int64_t> stride = constValue(dim.stride);
     if (!stride) return Interval::unknown();
     if (*stride > 0) {
@@ -464,11 +464,11 @@ FailureOr<Value> AccessAnalyzer::materializeBoundCount(const LinearBound& bound,
   FailureOr<Value> offset = materializeIndex(bound.offset, builder, loc);
   if (failed(offset)) return failure();
 
-  Value zero  = arith::ConstantIndexOp::create(builder, loc, 0);
-  Value limit = arith::SubIOp::create(builder, loc, zero, *offset);
+  Value zero              = arith::ConstantIndexOp::create(builder, loc, 0);
+  Value limit             = arith::SubIOp::create(builder, loc, zero, *offset);
   FailureOr<Value> stepOr = materializeIndex(bound.stride, builder, loc);
   if (failed(stepOr)) return failure();
-  Value step = *stepOr;
+  Value step  = *stepOr;
   Value count = bound.strict ? Value(arith::CeilDivSIOp::create(builder, loc, limit, step))
                              : Value(arith::FloorDivSIOp::create(builder, loc, limit, step));
   if (!bound.strict) {
@@ -564,8 +564,9 @@ AccessAnalyzer::combineViews(AccessView lhs, AccessView rhs, bool subtract, Type
     if (left.size && right.size && left.size != right.size)
       return emitFailure(loc, "shape mismatch in address arithmetic");
     view.dims[i].start = subtract ? ScalarExpr::sub(left.start, right.start) : ScalarExpr::add(left.start, right.start);
-    view.dims[i].stride = subtract ? ScalarExpr::sub(left.stride, right.stride) : ScalarExpr::add(left.stride, right.stride);
-    view.dims[i].size   = left.size ? left.size : right.size;
+    view.dims[i].stride =
+      subtract ? ScalarExpr::sub(left.stride, right.stride) : ScalarExpr::add(left.stride, right.stride);
+    view.dims[i].size = left.size ? left.size : right.size;
   }
   if (failed(view.normalize(resultType, loc))) return failure();
   return view;
@@ -694,7 +695,8 @@ FailureOr<AccessView> AccessAnalyzer::buildMakeRange(MakeRangeOp op, ArrayRef<in
   int64_t begin = op.getStartAttr().getInt();
   int64_t end   = op.getEndAttr().getInt();
   AccessView view;
-  view.dims.push_back(AccessDim{ScalarExpr::cst(begin), shape.empty() ? end - begin : shape.front(), ScalarExpr::cst(1)});
+  view.dims.push_back(AccessDim{ScalarExpr::cst(begin), shape.empty() ? end - begin : shape.front(), ScalarExpr::cst(1)}
+  );
   if (failed(view.normalize(op.getType(), op.getLoc()))) return failure();
   return view;
 }

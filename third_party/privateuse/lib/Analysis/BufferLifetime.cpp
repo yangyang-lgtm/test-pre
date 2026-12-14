@@ -55,8 +55,7 @@ bool BufferLifetimeAnalyzer::namesMemory(Type type) const
   return isa<BaseMemRefType, RankedTensorType, UnrankedTensorType, pipeline::MBufType>(type);
 }
 
-std::optional<EscapeReason>
-BufferLifetimeAnalyzer::escapeReason(Operation* user, Block* home, Operation* barrier) const
+std::optional<EscapeReason> BufferLifetimeAnalyzer::escapeReason(Operation* user, Block* home, Operation* barrier) const
 {
   if (isa<memref::DeallocOp>(user)) return EscapeReason::AlreadyFreed;
   if (user->hasTrait<OpTrait::IsTerminator>()) return EscapeReason::Terminator;
@@ -104,9 +103,12 @@ void BufferLifetimeAnalyzer::classify(
       continue;
     }
     if (!aliases.contains(target)) continue;
-    if (isa<MemoryEffects::Read>(instance.getEffect())) touch.reads = true;
-    else if (isa<MemoryEffects::Write>(instance.getEffect())) touch.writes = true;
-    else touch.reads = touch.writes = true;
+    if (isa<MemoryEffects::Read>(instance.getEffect()))
+      touch.reads = true;
+    else if (isa<MemoryEffects::Write>(instance.getEffect()))
+      touch.writes = true;
+    else
+      touch.reads = touch.writes = true;
   }
 
   if (writesWholeBuffer(user, base)) touch.fills = true;
@@ -128,7 +130,7 @@ BufferLifetime BufferLifetimeAnalyzer::analyze(Value memory, Block* home, Operat
         continue;
       }
 
-      Operation* top = ancestorIn(home, user);
+      Operation* top      = ancestorIn(home, user);
       auto [it, inserted] = touchOf.try_emplace(top, lifetime.touches.size());
       if (inserted) lifetime.touches.push_back(BufferTouch{top});
 

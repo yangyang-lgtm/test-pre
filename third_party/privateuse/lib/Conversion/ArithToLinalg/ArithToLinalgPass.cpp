@@ -80,7 +80,6 @@ struct ArithToLinalgPass : public ::impl::ArithToLinalgBase<ArithToLinalgPass>
 {
   using ArithToLinalgBase::ArithToLinalgBase;
 
-
   void getDependentDialects(DialectRegistry& registry) const override
   {
     // clang-format off

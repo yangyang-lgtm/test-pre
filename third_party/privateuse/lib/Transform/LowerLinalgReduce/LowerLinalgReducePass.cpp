@@ -68,8 +68,8 @@ LogicalResult resolveExtents(Value operand, AffineMap map, SmallVectorImpl<int64
   for (auto [index, expr] : llvm::enumerate(map.getResults())) {
     auto dim = dyn_cast<AffineDimExpr>(expr);
     if (!dim) continue;
-    int64_t size     = type.getShape()[index];
-    int64_t& extent  = extents[dim.getPosition()];
+    int64_t size    = type.getShape()[index];
+    int64_t& extent = extents[dim.getPosition()];
     if (extent != ShapedType::kDynamic && extent != size) return failure();
     extent = size;
   }
@@ -90,7 +90,7 @@ LogicalResult checkPrefix(const SingleAxisReduce& reduce)
   Operation* last = nullptr;
   for (Operation& inner : reduce.body->without_terminator()) {
     bool usesAccumulator =
-        llvm::any_of(inner.getOperands(), [&](Value operand) { return accumulatorValues.contains(operand); });
+      llvm::any_of(inner.getOperands(), [&](Value operand) { return accumulatorValues.contains(operand); });
     if (usesAccumulator) {
       if (index < reduce.split->producerOps) return failure();
       for (Value result : inner.getResults()) accumulatorValues.insert(result);
@@ -149,15 +149,15 @@ FailureOr<SingleAxisReduce> matchReduce(linalg::GenericOp op, IRRewriter& rewrit
   if (usedInputs.none()) return rewriter.notifyMatchFailure(op, "reduce body does not use any input");
 
   SingleAxisReduce reduce;
-  reduce.op        = op;
-  reduce.body      = body;
-  reduce.axis      = *axis;
-  reduce.numLoops  = numLoops;
-  reduce.redExtent = extents[*axis];
-  reduce.inputs    = std::move(inputs);
-  reduce.inits     = std::move(inits);
-  reduce.inputMaps = std::move(inputMaps);
-  reduce.initMaps  = std::move(initMaps);
+  reduce.op         = op;
+  reduce.body       = body;
+  reduce.axis       = *axis;
+  reduce.numLoops   = numLoops;
+  reduce.redExtent  = extents[*axis];
+  reduce.inputs     = std::move(inputs);
+  reduce.inits      = std::move(inits);
+  reduce.inputMaps  = std::move(inputMaps);
+  reduce.initMaps   = std::move(initMaps);
   reduce.usedInputs = std::move(usedInputs);
 
   reduce.parallelPos.assign(numLoops, 0);
@@ -245,9 +245,8 @@ void mapLoopIndices(const SingleAxisReduce& reduce, IRMapping& mapping, ValueRan
 }
 
 // Clones the producer prefix and returns what it computes for the given elements.
-SmallVector<Value> cloneProducer(
-    const SingleAxisReduce& reduce, OpBuilder& b, ValueRange elems, ValueRange accs, ValueRange loopValues
-)
+SmallVector<Value>
+cloneProducer(const SingleAxisReduce& reduce, OpBuilder& b, ValueRange elems, ValueRange accs, ValueRange loopValues)
 {
   IRMapping mapping;
   mapBlockArguments(reduce, mapping, elems, accs);
@@ -264,9 +263,8 @@ SmallVector<Value> cloneProducer(
   return llvm::map_to_vector(last->getResults(), [&](Value value) { return mapping.lookupOrDefault(value); });
 }
 
-SmallVector<Value> combine(
-    const SingleAxisReduce& reduce, OpBuilder& b, ValueRange elems, ValueRange accs, ValueRange loopValues
-)
+SmallVector<Value>
+combine(const SingleAxisReduce& reduce, OpBuilder& b, ValueRange elems, ValueRange accs, ValueRange loopValues)
 {
   IRMapping mapping;
   mapBlockArguments(reduce, mapping, elems, accs);
@@ -283,8 +281,8 @@ SmallVector<Value> combine(
 // init buffer, so the accumulators are seeded with the elements at that index.
 SmallVector<Value> buildSeeds(const SingleAxisReduce& reduce, OpBuilder& b, ValueRange ivs)
 {
-  Location loc            = reduce.op->getLoc();
-  Value first             = indexConstant(b, loc, 0);
+  Location loc             = reduce.op->getLoc();
+  Value first              = indexConstant(b, loc, 0);
   SmallVector<Value> elems = loadInputs(reduce, b, first, ivs);
 
   SmallVector<Value> produced;
@@ -323,8 +321,9 @@ void emitReduction(const SingleAxisReduce& reduce, OpBuilder& b, ValueRange ivs)
 
   SmallVector<Value> loopValues = buildLoopValues(reduce, Value(), ivs);
   for (unsigned j = 0; j < reduce.inits.size(); ++j)
-    memref::StoreOp::create(b, loc, loop.getResult(j), reduce.inits[j],
-                            buildIndices(b, loc, reduce.initMaps[j], loopValues));
+    memref::StoreOp::create(
+      b, loc, loop.getResult(j), reduce.inits[j], buildIndices(b, loc, reduce.initMaps[j], loopValues)
+    );
 }
 
 void emitLoops(const SingleAxisReduce& reduce, OpBuilder& b, ValueRange ivs)
@@ -334,11 +333,11 @@ void emitLoops(const SingleAxisReduce& reduce, OpBuilder& b, ValueRange ivs)
     return;
   }
 
-  Location loc     = reduce.op->getLoc();
+  Location loc      = reduce.op->getLoc();
   unsigned parallel = ivs.size();
   scf::ForOp::create(
-    b, loc, indexConstant(b, loc, 0), indexConstant(b, loc, reduce.parallelExtents[parallel]),
-    indexConstant(b, loc, 1), ValueRange{},
+    b, loc, indexConstant(b, loc, 0), indexConstant(b, loc, reduce.parallelExtents[parallel]), indexConstant(b, loc, 1),
+    ValueRange{},
     [&](OpBuilder& ib, Location, Value iv, ValueRange) {
       SmallVector<Value> nested(ivs.begin(), ivs.end());
       nested.push_back(iv);

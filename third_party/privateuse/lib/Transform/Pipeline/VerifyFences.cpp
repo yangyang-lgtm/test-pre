@@ -19,7 +19,10 @@ using namespace mlir::pipeline;
 
 namespace {
 
-int64_t depthOf(Value mbuf) { return cast<MBufType>(mbuf.getType()).getDepth(); }
+int64_t depthOf(Value mbuf)
+{
+  return cast<MBufType>(mbuf.getType()).getDepth();
+}
 
 bool sameSlot(Value mbuf, Value lhs, Value rhs)
 {
@@ -97,7 +100,8 @@ bool drainedBetween(Operation* fence, Operation* other, Operation* victim)
   return ancOther && ancVictim && ancVictim->isBeforeInBlock(ancOther);
 }
 
-struct Fence {
+struct Fence
+{
   Operation* op;
   Value mbuf;
   Value index;
@@ -122,7 +126,8 @@ Access classifyAccess(Operation* op, unsigned operandIndex)
   return Access::Read;
 }
 
-struct SlotAccess {
+struct SlotAccess
+{
   Operation* op;
   SlotOp slot;
   bool reads;
@@ -156,7 +161,8 @@ LogicalResult mlir::pipeline::verifyFences(Operation* root)
   for (SlotAccess& access : accesses) {
     if (!access.reads) continue;
     bool fenced = llvm::any_of(fences, [&](const Fence& fence) {
-      return fencesSlot(fence, access.slot.getMbuf(), access.slot.getIndex()) && dominance.dominates(fence.op, access.op);
+      return fencesSlot(fence, access.slot.getMbuf(), access.slot.getIndex()) &&
+             dominance.dominates(fence.op, access.op);
     });
     if (fenced) continue;
     access.op->emitError("slot read is not dominated by a pipeline.wait on the same slot");

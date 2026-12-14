@@ -6,18 +6,18 @@
 namespace {
 thread_local int64_t g_thread_id = 0;
 
-constexpr size_t   kPoolBytes  = size_t(16) << 20;
-constexpr size_t   kBlockAlign = 64;
+constexpr size_t kPoolBytes    = size_t(16) << 20;
+constexpr size_t kBlockAlign   = 64;
 constexpr uint64_t kBlockMagic = 0x5055434d454d3031ull;
 
 struct Block
 {
   uint64_t magic;
-  Block*   nextInChunk;
-  Block*   nextFree;
-  size_t   bytes;
-  size_t   align;
-  bool     live;
+  Block* nextInChunk;
+  Block* nextFree;
+  size_t bytes;
+  size_t align;
+  bool live;
 };
 
 alignas(4096) char g_pool[kPoolBytes];
@@ -50,15 +50,17 @@ Block* carve(size_t bytes, size_t alignment)
     );
     std::abort();
   }
-  Block* block    = reinterpret_cast<Block*>(g_pool + payload - sizeof(Block));
+  Block* block       = reinterpret_cast<Block*>(g_pool + payload - sizeof(Block));
   block->magic       = kBlockMagic;
   block->nextInChunk = nullptr;
   block->nextFree    = nullptr;
   block->bytes       = bytes;
   block->align       = alignment;
   block->live        = false;
-  if (g_last) g_last->nextInChunk = block;
-  else g_first = block;
+  if (g_last)
+    g_last->nextInChunk = block;
+  else
+    g_first = block;
   g_last = block;
   g_used = alignUp(payload + bytes, kBlockAlign);
   return block;

@@ -38,17 +38,15 @@ void rotate(scf::ForOp loop, unsigned index, memref::AllocOp alloc)
 
   SmallVector<Value> initArgs(loop.getInitArgs());
   initArgs.push_back(spare);
-  scf::ForOp rotated = scf::ForOp::create(
-    builder, loop.getLoc(), loop.getLowerBound(), loop.getUpperBound(), loop.getStep(), initArgs
-  );
+  scf::ForOp rotated =
+    scf::ForOp::create(builder, loop.getLoc(), loop.getLowerBound(), loop.getUpperBound(), loop.getStep(), initArgs);
   for (NamedAttribute attr : loop->getAttrs()) rotated->setAttr(attr.getName(), attr.getValue());
 
-  Block* oldBody = loop.getBody();
-  Block* newBody = rotated.getBody();
+  Block* oldBody      = loop.getBody();
+  Block* newBody      = rotated.getBody();
   unsigned numOldArgs = oldBody->getNumArguments();
   newBody->getOperations().splice(newBody->end(), oldBody->getOperations());
-  for (unsigned i = 0; i < numOldArgs; ++i)
-    oldBody->getArgument(i).replaceAllUsesWith(newBody->getArgument(i));
+  for (unsigned i = 0; i < numOldArgs; ++i) oldBody->getArgument(i).replaceAllUsesWith(newBody->getArgument(i));
 
   auto yield = cast<scf::YieldOp>(newBody->getTerminator());
   alloc.getResult().replaceAllUsesWith(newBody->getArgument(numOldArgs));
@@ -57,8 +55,7 @@ void rotate(scf::ForOp loop, unsigned index, memref::AllocOp alloc)
   yield->setOperands(yielded);
   alloc.erase();
 
-  for (unsigned i = 0; i < loop.getNumResults(); ++i)
-    loop.getResult(i).replaceAllUsesWith(rotated.getResult(i));
+  for (unsigned i = 0; i < loop.getNumResults(); ++i) loop.getResult(i).replaceAllUsesWith(rotated.getResult(i));
   loop.erase();
 }
 

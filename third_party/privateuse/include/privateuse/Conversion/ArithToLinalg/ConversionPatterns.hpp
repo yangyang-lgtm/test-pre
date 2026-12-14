@@ -347,9 +347,8 @@ struct NumProgramsOpConverter : public OpConversionPattern<triton::GetNumProgram
 {
   using OpConversionPattern<triton::GetNumProgramsOp>::OpConversionPattern;
 
-  LogicalResult matchAndRewrite(
-    triton::GetNumProgramsOp op, OpAdaptor adaptor, ConversionPatternRewriter& rewriter
-  ) const override
+  LogicalResult
+  matchAndRewrite(triton::GetNumProgramsOp op, OpAdaptor adaptor, ConversionPatternRewriter& rewriter) const override
   {
     int64_t axis = static_cast<int64_t>(op.getAxis());
     auto func    = op->getParentOfType<FunctionOpInterface>();

@@ -69,8 +69,7 @@ struct InlinableProducer
     producer.op      = op;
     producer.generic = dyn_cast<linalg::GenericOp>(op);
     producer.fill    = dyn_cast<linalg::FillOp>(op);
-    if ((!producer.generic && !producer.fill) || !cast<linalg::LinalgOp>(op).hasPureTensorSemantics())
-      return failure();
+    if ((!producer.generic && !producer.fill) || !cast<linalg::LinalgOp>(op).hasPureTensorSemantics()) return failure();
     if (!producer.generic) return producer;
 
     if (!isPointwise(producer.generic)) return failure();
@@ -149,8 +148,7 @@ struct FusedOperands
   unsigned producerInputBase = 0;
 
   static FusedOperands build(
-      OpBuilder& b, linalg::GenericOp consumer, Value produced, RankedTensorType producedType,
-      InlinableProducer& producer
+    OpBuilder& b, linalg::GenericOp consumer, Value produced, RankedTensorType producedType, InlinableProducer& producer
   )
   {
     FusedOperands operands;
@@ -186,8 +184,8 @@ struct FusedBody
 };
 
 FusedBody emitFusedBody(
-    OpBuilder& b, Location loc, linalg::GenericOp consumer, InlinableProducer& producer, const FusedOperands& operands,
-    Value produced, ValueRange args
+  OpBuilder& b, Location loc, linalg::GenericOp consumer, InlinableProducer& producer, const FusedOperands& operands,
+  Value produced, ValueRange args
 )
 {
   Block* body        = b.getInsertionBlock();
@@ -204,8 +202,9 @@ FusedBody emitFusedBody(
     mapping.map(block.getArgument(numInputs + i), args[operands.inputs.size() + i]);
 
   FusedBody fused;
-  fused.producedValue =
-      producer.inlineInto(b, loc, args.slice(operands.producerInputBase, producer.getNumInputs()), consumer.getNumLoops());
+  fused.producedValue = producer.inlineInto(
+    b, loc, args.slice(operands.producerInputBase, producer.getNumInputs()), consumer.getNumLoops()
+  );
   fused.producerOps      = body->getOperations().size() - start;
   fused.producedIsLastOp = fused.producerOps > 0 && fused.producedValue.getDefiningOp() == &body->back();
 
@@ -218,15 +217,17 @@ FusedBody emitFusedBody(
 }
 
 void recordFusionRecipe(
-    linalg::GenericOp fused, linalg::GenericOp consumer, Operation* producerOp, const FusedBody& body,
-    ArrayRef<int64_t> inputSources
+  linalg::GenericOp fused, linalg::GenericOp consumer, Operation* producerOp, const FusedBody& body,
+  ArrayRef<int64_t> inputSources
 )
 {
   Builder builder(consumer.getContext());
-  fused->setAttr(kFusionRecipeAttr, builder.getArrayAttr({
-                                      fusionRecipeEntry(cast<linalg::LinalgOp>(producerOp), body.producerOps),
-                                      consumerRecipeEntry(consumer, body.consumerOps, inputSources),
-                                  }));
+  fused->setAttr(
+    kFusionRecipeAttr, builder.getArrayAttr({
+                         fusionRecipeEntry(cast<linalg::LinalgOp>(producerOp), body.producerOps),
+                         consumerRecipeEntry(consumer, body.consumerOps, inputSources),
+                       })
+  );
 }
 
 LogicalResult fuseProducer(IRRewriter& rewriter, linalg::GenericOp consumer, OpOperand* fusedOperand)
@@ -248,7 +249,7 @@ LogicalResult fuseProducer(IRRewriter& rewriter, linalg::GenericOp consumer, OpO
   if (!producedType || producerOp->getNumResults() != 1) return failure();
 
   FailureOr<InlinableProducer> producer =
-      InlinableProducer::match(producerOp, consumer.getMatchingIndexingMap(fusedOperand));
+    InlinableProducer::match(producerOp, consumer.getMatchingIndexingMap(fusedOperand));
   if (failed(producer) || !canReplaceAliasedInit(consumer, produced, producedType)) return failure();
 
   rewriter.setInsertionPoint(consumer);
@@ -256,10 +257,11 @@ LogicalResult fuseProducer(IRRewriter& rewriter, linalg::GenericOp consumer, OpO
 
   FusedBody body;
   auto fused = linalg::GenericOp::create(
-      rewriter, consumer.getLoc(), consumer->getResultTypes(), operands.inputs, operands.outputs, operands.maps,
-      consumer.getIteratorTypesArray(), [&](OpBuilder& b, Location loc, ValueRange args) {
-        body = emitFusedBody(b, loc, consumer, *producer, operands, produced, args);
-      }
+    rewriter, consumer.getLoc(), consumer->getResultTypes(), operands.inputs, operands.outputs, operands.maps,
+    consumer.getIteratorTypesArray(),
+    [&](OpBuilder& b, Location loc, ValueRange args) {
+      body = emitFusedBody(b, loc, consumer, *producer, operands, produced, args);
+    }
   );
   if (!fused.getShapesToLoopsMap()) {
     rewriter.eraseOp(fused);
@@ -342,8 +344,8 @@ bool canMerge(linalg::GenericOp lhs, linalg::GenericOp rhs)
 }
 
 void cloneBody(
-    OpBuilder& b, linalg::GenericOp op, ValueRange args, unsigned inputBase, unsigned outputBase,
-    SmallVector<Value>& yields
+  OpBuilder& b, linalg::GenericOp op, ValueRange args, unsigned inputBase, unsigned outputBase,
+  SmallVector<Value>& yields
 )
 {
   Block& block = op.getRegion().front();
@@ -379,13 +381,13 @@ FailureOr<linalg::GenericOp> merge(IRRewriter& rewriter, linalg::GenericOp lhs, 
   unsigned numRhsInputs = rhs.getNumDpsInputs();
   rewriter.setInsertionPoint(lhs);
   auto fused = linalg::GenericOp::create(
-      rewriter, lhs.getLoc(), resultTypes, inputs, outputs, maps, lhs.getIteratorTypesArray(),
-      [&](OpBuilder& b, Location bodyLoc, ValueRange args) {
-        SmallVector<Value> yields;
-        cloneBody(b, lhs, args, 0, numLhsInputs + numRhsInputs, yields);
-        cloneBody(b, rhs, args, numLhsInputs, numLhsInputs + numRhsInputs + lhs.getNumDpsInits(), yields);
-        linalg::YieldOp::create(b, bodyLoc, yields);
-      }
+    rewriter, lhs.getLoc(), resultTypes, inputs, outputs, maps, lhs.getIteratorTypesArray(),
+    [&](OpBuilder& b, Location bodyLoc, ValueRange args) {
+      SmallVector<Value> yields;
+      cloneBody(b, lhs, args, 0, numLhsInputs + numRhsInputs, yields);
+      cloneBody(b, rhs, args, numLhsInputs, numLhsInputs + numRhsInputs + lhs.getNumDpsInits(), yields);
+      linalg::YieldOp::create(b, bodyLoc, yields);
+    }
   );
   if (!fused.getShapesToLoopsMap()) {
     rewriter.eraseOp(fused);
@@ -418,7 +420,7 @@ void fuseHorizontally(ModuleOp module)
         ++j;
         continue;
       }
-      first        = *fused;
+      first         = *fused;
       candidates[i] = first;
       candidates.erase(candidates.begin() + j);
     }

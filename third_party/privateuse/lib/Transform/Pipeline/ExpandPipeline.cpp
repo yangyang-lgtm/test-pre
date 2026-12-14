@@ -23,8 +23,8 @@ void cloneBody(Block& source, OpBuilder& builder, IRMapping& map)
 void expandPipeline(SoftwarePipelineOp op)
 {
   OpBuilder b(op);
-  Location loc  = op.getLoc();
-  int64_t depth = cast<MBufType>(op.getBuffers().front().getType()).getDepth();
+  Location loc     = op.getLoc();
+  int64_t depth    = cast<MBufType>(op.getBuffers().front().getType()).getDepth();
   int64_t distance = op.getDistanceAttr() ? op.getDistanceAttr().getInt() : depth - 1;
   Value lb         = op.getLowerBound();
   Value ub         = op.getUpperBound();

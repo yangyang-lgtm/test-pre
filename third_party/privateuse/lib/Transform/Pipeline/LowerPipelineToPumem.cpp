@@ -25,9 +25,8 @@ Value selectBySlot(OpBuilder& builder, Location loc, Value index, ValueRange can
   Value slot     = arith::RemUIOp::create(builder, loc, index, constantIndex(builder, loc, candidates.size()));
   Value selected = candidates.front();
   for (size_t i = 1; i < candidates.size(); ++i) {
-    Value isSlot =
-      arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::eq, slot, constantIndex(builder, loc, i));
-    selected = arith::SelectOp::create(builder, loc, isSlot, candidates[i], selected);
+    Value isSlot = arith::CmpIOp::create(builder, loc, arith::CmpIPredicate::eq, slot, constantIndex(builder, loc, i));
+    selected     = arith::SelectOp::create(builder, loc, isSlot, candidates[i], selected);
   }
   return selected;
 }
@@ -37,7 +36,8 @@ LogicalResult lowerPipelineOps(ModuleOp module)
   WalkResult result = module.walk([&](Operation* op) -> WalkResult {
     for (Value operand : op->getOperands())
       if (isa<pipeline::MBufType>(operand.getType()) && !isa_and_nonnull<pipeline::SlotsOp>(operand.getDefiningOp())) {
-        op->emitOpError("rotating buffer is not defined by pipeline.slots, run -privateuse-lower-slot-addressing first");
+        op->emitOpError("rotating buffer is not defined by pipeline.slots, run -privateuse-lower-slot-addressing first"
+        );
         return WalkResult::interrupt();
       }
     return WalkResult::advance();
@@ -62,9 +62,12 @@ LogicalResult lowerPipelineOps(ModuleOp module)
     SmallVector<pipeline::WaitAllOp> waitAlls;
     SmallVector<pipeline::SlotTransferOp> transfers;
     for (Operation* user : mbuf.getUsers()) {
-      if (auto wait = dyn_cast<pipeline::WaitOp>(user)) waits.push_back(wait);
-      else if (auto waitAll = dyn_cast<pipeline::WaitAllOp>(user)) waitAlls.push_back(waitAll);
-      else if (auto transfer = dyn_cast<pipeline::SlotTransferOp>(user)) transfers.push_back(transfer);
+      if (auto wait = dyn_cast<pipeline::WaitOp>(user))
+        waits.push_back(wait);
+      else if (auto waitAll = dyn_cast<pipeline::WaitAllOp>(user))
+        waitAlls.push_back(waitAll);
+      else if (auto transfer = dyn_cast<pipeline::SlotTransferOp>(user))
+        transfers.push_back(transfer);
       else {
         user->emitOpError("unexpected user of a rotating buffer after the pipeline lowering");
         return failure();

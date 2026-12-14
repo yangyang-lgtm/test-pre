@@ -80,9 +80,8 @@ Injectivity maskWindowInjectivity(const AccessInfo& info)
       if (!bound.stride || !bound.stride->isConst() || bound.stride->value == 0) return Injectivity::Unknown;
       int64_t limit = -bound.offset->value;
       if (!bound.strict && limit == std::numeric_limits<int64_t>::max()) return Injectivity::Unknown;
-      int64_t count =
-        bound.strict ? ceilDiv(limit, bound.stride->value) : floorDiv(limit, bound.stride->value) + 1;
-      dim.size = std::min(dim.size, std::max<int64_t>(count, 0));
+      int64_t count = bound.strict ? ceilDiv(limit, bound.stride->value) : floorDiv(limit, bound.stride->value) + 1;
+      dim.size      = std::min(dim.size, std::max<int64_t>(count, 0));
     }
   }
   return window.injectivity();

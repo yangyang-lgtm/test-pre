@@ -18,7 +18,8 @@
 
 namespace mlir::pipeline {
 
-struct TileIndex {
+struct TileIndex
+{
   Value base;
   int64_t offset;
 };

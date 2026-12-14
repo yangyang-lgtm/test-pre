@@ -35,7 +35,7 @@ FailureOr<triton::FusionSplit> triton::fusionSplit(linalg::GenericOp fused)
 
   triton::FusionSplit split;
   for (auto [index, entryAttr] : llvm::enumerate(recipe)) {
-    auto entry = cast<DictionaryAttr>(entryAttr);
+    auto entry   = cast<DictionaryAttr>(entryAttr);
     auto bodyOps = entry.getAs<IntegerAttr>("body_ops");
     if (!bodyOps) return failure();
 

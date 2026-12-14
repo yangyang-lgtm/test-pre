@@ -20,11 +20,11 @@ namespace {
 
 llvm::hash_code hashOutlinedFunction(func::FuncOp func)
 {
-  auto hashValue = [](Value value) { return hash_value(value.getType()); };
+  auto hashValue       = [](Value value) { return hash_value(value.getType()); };
   llvm::hash_code hash = hash_value(func.getFunctionType());
   func.getBody().walk([&](Operation* op) {
     auto opHash = OperationEquivalence::computeHash(op, hashValue, hashValue, OperationEquivalence::IgnoreLocations);
-    hash = llvm::hash_combine(hash, opHash);
+    hash        = llvm::hash_combine(hash, opHash);
   });
   return hash;
 }
@@ -42,10 +42,8 @@ bool sameOutlinedFunction(func::FuncOp lhs, func::FuncOp rhs)
 
   return llvm::all_of_zip(*lhsEntry, *rhsEntry, [&](Operation& lhsOp, Operation& rhsOp) {
     return OperationEquivalence::isEquivalentTo(
-      &lhsOp, &rhsOp,
-      [&](Value lhsValue, Value rhsValue) { return success(equivalent.lookup(rhsValue) == lhsValue); },
-      [&](Value lhsValue, Value rhsValue) { equivalent[rhsValue] = lhsValue; },
-      OperationEquivalence::IgnoreLocations
+      &lhsOp, &rhsOp, [&](Value lhsValue, Value rhsValue) { return success(equivalent.lookup(rhsValue) == lhsValue); },
+      [&](Value lhsValue, Value rhsValue) { equivalent[rhsValue] = lhsValue; }, OperationEquivalence::IgnoreLocations
     );
   });
 }

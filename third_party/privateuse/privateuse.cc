@@ -160,8 +160,8 @@ void init_triton_privateuse(py::module_& m)
   );
 
   m.def(
-    "add_close_buffer_lifetimes",
-    [](PassManager& pm) { pm.addPass(triton::createCloseBufferLifetimesPass()); }, py::arg("pm")
+    "add_close_buffer_lifetimes", [](PassManager& pm) { pm.addPass(triton::createCloseBufferLifetimesPass()); },
+    py::arg("pm")
   );
 
   m.def(
@@ -204,9 +204,7 @@ void init_triton_privateuse(py::module_& m)
     py::arg("pm"), py::arg("depth") = 2, py::arg("distance") = 0
   );
 
-  m.def(
-    "add_expand_pipeline", [](PassManager& pm) { pm.addPass(triton::createExpandPipelinePass()); }, py::arg("pm")
-  );
+  m.def("add_expand_pipeline", [](PassManager& pm) { pm.addPass(triton::createExpandPipelinePass()); }, py::arg("pm"));
 
   m.def("add_verify_fences", [](PassManager& pm) { pm.addPass(triton::createVerifyFencesPass()); }, py::arg("pm"));
 

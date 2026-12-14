@@ -22,14 +22,14 @@ enum class EscapeReason : uint8_t {
 struct BufferTouch
 {
   Operation* op = nullptr;
-  bool reads   = false;
-  bool writes  = false;
-  bool fills   = false;
+  bool reads    = false;
+  bool writes   = false;
+  bool fills    = false;
 };
 
 struct BufferEscape
 {
-  Operation* op      = nullptr;
+  Operation* op       = nullptr;
   EscapeReason reason = EscapeReason::Terminator;
 };
 
