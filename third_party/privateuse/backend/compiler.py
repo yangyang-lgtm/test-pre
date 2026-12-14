@@ -36,6 +36,8 @@ class PrivateUseOptions:
     fpsan_homomorphic_casts: bool = False
     instrumentation_mode: str = ""
     num_pids: int = 32
+    fuse_vertical: bool = False
+    fuse_horizontal: bool = True
     runtime_backend: str = "cpu"
     launcher_attr: str = 'extern "C"'
     kernel_attr: str = "GLOBAL"
@@ -105,6 +107,7 @@ class PrivateUseBackend(BaseBackend):
         privateuse.add_pid_loop(pm, options.num_pids)
         passes.common.add_licm(pm)
         passes.common.add_canonicalizer(pm)
+        privateuse.add_linalg_fusion(pm, options.fuse_vertical, options.fuse_horizontal)
         pm.run(mod, 'make_privateuse_ir')
         return mod
 

@@ -7,6 +7,7 @@
 #include "mlir/Dialect/Utils/ReshapeOpsUtils.h"
 #include "mlir/IR/IRMapping.h"
 #include "mlir/Transforms/GreedyPatternRewriteDriver.h"
+#include "privateuse/Utils/FusionRecipe.h"
 #include "llvm/Support/ErrorHandling.h"
 
 #define GEN_PASS_DEF_COLLAPSESHAPE
@@ -351,6 +352,8 @@ struct CollapseReduce : public OpRewritePattern<linalg::GenericOp>
         linalg::YieldOp::create(b, bodyLoc, yields);
       }
     );
+    // The body is cloned op by op, so the fusion recipe still describes the new generic.
+    if (Attribute recipe = op->getAttr(kFusionRecipeAttr)) newGeneric->setAttr(kFusionRecipeAttr, recipe);
 
     rewriter.replaceOpWithNewOp<tensor::ExpandShapeOp>(
       op, op.getResultTypes()[0], newGeneric->getResult(0), reassociationMapOutput

@@ -12,6 +12,7 @@
 #include "privateuse/Dialect/Puc/IR/PucDialect.h"
 #include "privateuse/Transform/CloseBufferLifetimes/Passes.h"
 #include "privateuse/Transform/CollapseShape/Passes.h"
+#include "privateuse/Transform/LinalgFusion/Passes.h"
 #include "privateuse/Transform/LinalgToRuntimeCall/Passes.h"
 #include "privateuse/Transform/LowerLinalgReduce/Passes.h"
 #include "privateuse/Transform/OutlineLinalgOps/Passes.h"
@@ -132,6 +133,14 @@ void init_triton_privateuse(py::module_& m)
   m.def("add_arith_to_linalg", [](PassManager& pm) { pm.addPass(triton::createArithToLinalgPass()); }, py::arg("pm"));
 
   m.def("add_collapse_shape", [](PassManager& pm) { pm.addPass(triton::createCollapseShapePass()); }, py::arg("pm"));
+
+  m.def(
+    "add_linalg_fusion",
+    [](PassManager& pm, bool fuseVertical, bool fuseHorizontal) {
+      pm.addPass(triton::createLinalgFusionPass(fuseVertical, fuseHorizontal));
+    },
+    py::arg("pm"), py::arg("fuse_vertical") = true, py::arg("fuse_horizontal") = true
+  );
 
   m.def("add_arith_to_puarith", [](PassManager& pm) { pm.addPass(triton::createArithToPuarithPass()); }, py::arg("pm"));
 

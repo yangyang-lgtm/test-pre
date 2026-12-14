@@ -1,4 +1,5 @@
 add_triton_library(PrivateUseUtils
+  FusionRecipe.cpp
   Utils.cpp
 
   LINK_LIBS PUBLIC

@@ -1,5 +1,6 @@
 add_subdirectory(CloseBufferLifetimes)
 add_subdirectory(CollapseShape)
+add_subdirectory(LinalgFusion)
 add_subdirectory(LinalgToRuntimeCall)
 add_subdirectory(LowerLinalgReduce)
 add_subdirectory(OutlineLinalgOps)

@@ -13,4 +13,5 @@ add_triton_library(CollapseShape
   MLIRSupport
   MLIRTensorDialect
   MLIRTransforms
+  PrivateUseUtils
 )
